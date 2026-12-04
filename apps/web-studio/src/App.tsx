@@ -9,6 +9,7 @@ import { PlcTagDrawer } from './plc/PlcTagDrawer.js';
 import { poseBufferStore } from './state/poseBufferStore.js';
 import { useStudioStore } from './state/studioStore.js';
 import { Viewport3D } from './three/Viewport3D.js';
+import { VisionAiDrawer } from './vision/VisionAiDrawer.js';
 import type { StudioWorkerInboundMessage } from './workers/sim.worker.js';
 
 const SPEED_OPTIONS = [1, 4, 16, 64] as const;
@@ -23,7 +24,7 @@ export const App: React.FC = () => {
   const setSpeed = useStudioStore((state) => state.setSpeed);
 
   const [activeTab, setActiveTab] = useState<'3d' | 'flow'>('3d');
-  const [railTab, setRailTab] = useState<'kpis' | 'experiment' | 'plc'>('kpis');
+  const [railTab, setRailTab] = useState<'kpis' | 'experiment' | 'plc' | 'vision'>('kpis');
   const [error, setError] = useState<string | null>(null);
   const [cadNotice, setCadNotice] = useState<string | null>(null);
 
@@ -257,13 +258,24 @@ export const App: React.FC = () => {
             >
               PLC / I/O
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === 'vision'}
+              className="dt-tab"
+              onClick={() => setRailTab('vision')}
+            >
+              Vision AI
+            </button>
           </div>
           {railTab === 'kpis' ? (
             <DashboardPanel />
           ) : railTab === 'experiment' ? (
             <ExperimentDrawer />
-          ) : (
+          ) : railTab === 'plc' ? (
             <PlcTagDrawer onApplyTagTable={() => {}} />
+          ) : (
+            <VisionAiDrawer />
           )}
         </aside>
       </main>
