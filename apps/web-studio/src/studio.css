@@ -230,18 +230,17 @@ input:focus-visible {
 .dt-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
-  gap: 6px;
+  column-gap: 12px;
   margin-bottom: 10px;
+  border-bottom: 1px solid var(--dt-hairline);
 }
 
 .dt-kpi-card {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px;
-  background: var(--dt-surface-raised);
-  border: 1px solid var(--dt-hairline);
-  border-radius: 3px;
+  padding-block: 8px;
+  border-top: 1px solid var(--dt-hairline);
 }
 
 .dt-kpi-label {
