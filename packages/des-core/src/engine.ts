@@ -37,6 +37,7 @@ interface StationRuntime {
   belt?: { items: Array<{ entity: EntityRuntime; distance: number }>; updated: number; running: boolean; generation: number; entryEye: boolean; exitEye: boolean };
   pockets?: Map<number, EntityRuntime>;
   indexing?: boolean;
+  indexReady?: boolean;
 }
 
 interface ResourceRequest {
@@ -178,6 +179,7 @@ export class SimEngine {
         this.tagBus?.writeTag(station.spec.id, 'photoeyeExit', false);
       } else if (station.spec.kind === 'rotaryTable') {
         station.pockets = new Map();
+        this.setIndexReady(station, true);
       }
     }
   }
@@ -546,10 +548,12 @@ export class SimEngine {
     if (spec.kind !== 'rotaryTable' || station.indexing || station.blockedOutbound) return;
     const pockets = station.pockets!;
     if (!pockets.size) {
+      this.setIndexReady(station, true);
       this.setState(station, 'starved');
       return;
     }
     station.indexing = true;
+    this.setIndexReady(station, false);
     this.setState(station, 'processing');
     const cycle = this.sampleDuration(station, spec.dwellTime) + spec.indexTime;
     this.schedule(station, 'index', cycle, () => {
@@ -563,6 +567,12 @@ export class SimEngine {
       this.wakeUpstream(station);
       this.indexTable(station);
     });
+  }
+
+  private setIndexReady(station: StationRuntime, ready: boolean): void {
+    if (station.indexReady === ready) return;
+    station.indexReady = ready;
+    this.tagBus?.writeTag(station.spec.id, 'indexReady', ready);
   }
 
   private spacing(station: StationRuntime): number {

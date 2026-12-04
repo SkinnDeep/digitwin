@@ -1,5 +1,6 @@
 import { validateModel, type KpiSnapshot, type SimModelDocument } from '@digitwin/des-core';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { createManufacturingWorkcellModel } from '../templates/manufacturingWorkcell.js';
 
 export type PlayState = 'idle' | 'running' | 'paused';
 
@@ -18,18 +19,8 @@ export interface StudioState {
   importJson(json: string): void;
 }
 
-const emptyDocument: SimModelDocument = {
-  schemaVersion: '1.0.0',
-  metadata: { name: 'Untitled workcell', units: 'meters', seed: 1 },
-  nodes: [],
-  edges: [],
-  resources: [],
-  plcTags: [],
-  experiments: [],
-};
-
 export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<StudioState>((set, get) => ({
-  document: emptyDocument,
+  document: createManufacturingWorkcellModel(),
   selectedNodeId: null,
   kpiSnapshot: null,
   playState: 'idle',
