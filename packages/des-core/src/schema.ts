@@ -1,0 +1,129 @@
+import type { DistributionSpec } from './distributions.js';
+
+export type StationState =
+  | 'processing'
+  | 'idle'
+  | 'blocked'
+  | 'starved'
+  | 'down'
+  | 'setup';
+
+export interface Pose3D {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  scale?: [number, number, number];
+}
+
+export interface ReliabilitySpec {
+  mtbf: DistributionSpec;
+  mttr: DistributionSpec;
+  preemptActive?: boolean;
+}
+
+export interface ShiftWindow {
+  startSec: number;
+  endSec: number;
+}
+
+export interface SimNodeBase {
+  id: string;
+  name: string;
+  pose: Pose3D;
+  assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
+}
+
+export type SimNode =
+  | (SimNodeBase & { kind: 'source'; interarrival: DistributionSpec; maxEntities?: number; entityType?: string })
+  | (SimNodeBase & { kind: 'queue'; capacity: number; discipline: 'FIFO' | 'LIFO' })
+  | (SimNodeBase & {
+      kind: 'processor';
+      processTime: DistributionSpec;
+      setupTime?: DistributionSpec;
+      requiredResource?: { poolId: string; quantity: number };
+      reliability?: ReliabilitySpec;
+      shifts?: ShiftWindow[];
+    })
+  | (SimNodeBase & { kind: 'conveyor'; length: number; speed: number; accumulating: boolean; slotSpacing?: number })
+  | (SimNodeBase & { kind: 'rotaryTable'; stations: number; indexTime: number; dwellTime: DistributionSpec })
+  | (SimNodeBase & { kind: 'combiner'; batchSize: number; processTime: DistributionSpec })
+  | (SimNodeBase & { kind: 'separator'; splitCount: number; processTime: DistributionSpec })
+  | (SimNodeBase & { kind: 'sink' })
+  | (SimNodeBase & {
+      kind: 'logic';
+      logicType: 'Batch' | 'Split' | 'AcquireResource' | 'ReleaseResource' | 'Decide';
+      poolId?: string;
+      quantity?: number;
+      branches?: Array<{ edgeId: string; weight: number }>;
+    });
+
+export interface SimEdge {
+  id: string;
+  from: string;
+  to: string;
+  kind: 'material' | 'logic';
+  weight?: number;
+}
+
+export interface ResourcePool {
+  id: string;
+  name: string;
+  capacity: number;
+  pose?: Pose3D;
+}
+
+export interface PlcTagBinding {
+  id: string;
+  direction: 'input' | 'output';
+  dataType: 'bool' | 'int16' | 'int32' | 'float32';
+  simTarget: { nodeId: string; property: string };
+  address: string;
+  protocolMeta?: {
+    protocol?: 'soft' | 'opcua' | 'modbus-tcp' | 'modbus-rtu' | 'ethernet-ip';
+    unitId?: number;
+    registerType?: 'coil' | 'discrete' | 'holding' | 'input';
+    cipSlot?: number;
+    cipProgram?: string;
+    cipElementPath?: string;
+  };
+}
+
+export interface ExperimentConfig {
+  id: string;
+  name: string;
+  replications: number;
+  warmupDuration: number;
+  runDuration: number;
+  baseSeed: number;
+}
+
+export interface SimModelDocument {
+  schemaVersion: '1.0.0';
+  metadata: { name: string; units: 'meters' | 'millimeters'; seed: number };
+  nodes: SimNode[];
+  edges: SimEdge[];
+  resources: ResourcePool[];
+  plcTags: PlcTagBinding[];
+  experiments: ExperimentConfig[];
+}
+
+export const POSE_STRIDE = 8; // [entityId, x, y, z, rx, ry, rz, stateCode]
+
+export interface StationKpi {
+  nodeId: string;
+  state: StationState;
+  stateDurations: Record<StationState, number>;
+  utilization: number;
+  availability: number;
+  throughputCount: number;
+  wipCount: number;
+}
+
+export interface KpiSnapshot {
+  simTime: number;
+  totalThroughput: number;
+  totalWip: number;
+  oee: number;
+  meanLeadTime: number;
+  leadTimeSamples: number[];
+  stations: Record<string, StationKpi>;
+}
