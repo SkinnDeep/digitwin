@@ -12,8 +12,11 @@
   },
   "dependencies": {
     "@digitwin/des-core": "workspace:*",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "three": "^0.187.0",
     "zustand": "^5.0.0"
   },
   "devDependencies": {
@@ -21,6 +24,7 @@
     "@testing-library/react": "^16.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
     "jsdom": "^28.0.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
