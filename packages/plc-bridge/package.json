@@ -12,10 +12,14 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@digitwin/des-core": "workspace:*"
+    "@digitwin/des-core": "workspace:*",
+    "jsmodbus": "^5.0.0",
+    "node-opcua": "^2.189.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
   }
