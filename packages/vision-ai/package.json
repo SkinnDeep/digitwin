@@ -1,5 +1,27 @@
 {
   "name": "@digitwin/vision-ai",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@digitwin/des-core": "workspace:*",
+    "@google/genai": "^1.0.0",
+    "@stdlib/stats-base-dists-lognormal-cdf": "^0.2.3",
+    "@stdlib/stats-base-dists-normal-cdf": "^0.3.1",
+    "@stdlib/stats-base-dists-triangular-cdf": "^0.3.1",
+    "@stdlib/stats-base-dists-weibull-cdf": "^0.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
 }
