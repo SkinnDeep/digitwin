@@ -6,6 +6,7 @@ export type PlayState = 'idle' | 'running' | 'paused';
 
 export interface StudioState {
   document: SimModelDocument;
+  documentLoadRevision: number;
   selectedNodeId: string | null;
   kpiSnapshot: KpiSnapshot | null;
   playState: PlayState;
@@ -21,16 +22,18 @@ export interface StudioState {
 
 export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<StudioState>((set, get) => ({
   document: createManufacturingWorkcellModel(),
+  documentLoadRevision: 0,
   selectedNodeId: null,
   kpiSnapshot: null,
   playState: 'idle',
   speed: 1,
-  loadDocument: (document) => set({
+  loadDocument: (document) => set(state => ({
+    documentLoadRevision: state.documentLoadRevision + 1,
     document,
     selectedNodeId: null,
     kpiSnapshot: null,
     playState: 'idle',
-  }),
+  })),
   setSelectedNode: (selectedNodeId) => set({ selectedNodeId }),
   applyKpiSnapshot: (kpiSnapshot) => set({ kpiSnapshot }),
   setPlayState: (playState) => set({ playState }),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type FC } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, createPortal, useThree } from '@react-three/fiber';
 import { Bounds, Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import type { Pose3D, SimNode } from '@digitwin/des-core';
 import type { Mesh } from 'three';
@@ -10,6 +10,7 @@ import { WorkpieceInstances } from './WorkpieceInstances.js';
 
 function Station({ node }: { node: SimNode }) {
   const mesh = useRef<Mesh>(null!);
+  const scene = useThree(state => state.scene);
   const selected = useStudioStore(state => state.selectedNodeId === node.id);
   const station = useStudioStore(state => state.kpiSnapshot?.stations[node.id]);
   const geometry = useMemo(() => buildProceduralNodeGeometry(node), [node]);
@@ -35,7 +36,7 @@ function Station({ node }: { node: SimNode }) {
         color={station ? computeBottleneckColor(station.utilization, station.state) : '#ffffff'}
         emissive={selected ? '#99540c' : '#000000'} emissiveIntensity={0.36} />
     </mesh>
-    {selected && <TransformControls object={mesh} mode="translate" size={0.65} onMouseUp={commitPose} />}
+    {selected && createPortal(<TransformControls object={mesh} mode="translate" size={0.65} onMouseUp={commitPose} />, scene)}
   </>;
 }
 
@@ -49,6 +50,7 @@ function RobotArm({ pose }: { pose: Pose3D }) {
 
 export const Viewport3D: FC<{ poseStore: PoseBufferStore }> = ({ poseStore }) => {
   const document = useStudioStore(state => state.document);
+  const loadRevision = useStudioStore(state => state.documentLoadRevision);
   const isRunning = useStudioStore(state => state.playState === 'running');
   return <Canvas dpr={[1, 2]} frameloop={isRunning ? 'always' : 'demand'}
     camera={{ position: [4, 7.8, 13], fov: 36 }} aria-label="3D workcell"
@@ -59,7 +61,7 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore }> = ({ poseStore }) =>
     <Grid position={[0, -0.88, 0]} infiniteGrid cellSize={0.5} sectionSize={2}
       cellColor="#b6c5c9" sectionColor="#96abb1" fadeDistance={65} />
     <OrbitControls makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.48} />
-    <Bounds fit clip observe margin={1.12}>
+    <Bounds key={loadRevision} fit clip observe margin={1.12}>
       <group>
         {document.nodes.map(node => <Station key={node.id} node={node} />)}
         {document.resources.map(resource =>

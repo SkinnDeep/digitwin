@@ -43,3 +43,15 @@ describe('PoseBufferStore and StudioStore isolation', () => {
     expect(useStudioStore.getState().document).toBe(document);
   });
 });
+
+it('requests a viewport refit on model replacement while ordinary edits retain the camera', () => {
+  const { document, loadDocument, importJson } = useStudioStore.getState();
+  const revision = useStudioStore.getState().documentLoadRevision;
+  loadDocument(document);
+  expect(useStudioStore.getState().documentLoadRevision).toBe(revision + 1);
+  useStudioStore.getState().setSelectedNode(document.nodes[0]!.id);
+  useStudioStore.setState({ document: { ...document, nodes: [...document.nodes] } });
+  expect(useStudioStore.getState().documentLoadRevision).toBe(revision + 1);
+  importJson(JSON.stringify(document));
+  expect(useStudioStore.getState().documentLoadRevision).toBe(revision + 2);
+});
