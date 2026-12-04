@@ -29,6 +29,7 @@ export interface SimNodeBase {
   id: string;
   name: string;
   pose: Pose3D;
+  flowPosition?: { x: number; y: number };
   assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
 }
 

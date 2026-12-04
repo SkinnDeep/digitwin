@@ -22,8 +22,11 @@ function Station({ node }: { node: SimNode }) {
       position: [position.x, position.y, position.z],
       rotation: [rotation.x, rotation.y, rotation.z],
     };
-    useStudioStore.setState(({ document }) => ({
-      document: { ...document, nodes: document.nodes.map(item => item.id === node.id ? { ...item, pose } : item) },
+    if (pose.position.every((value, index) => value === node.pose.position[index]) &&
+        pose.rotation.every((value, index) => value === node.pose.rotation[index])) return;
+    useStudioStore.getState().editDocument(document => ({
+      ...document,
+      nodes: document.nodes.map(item => item.id === node.id ? { ...item, pose } : item),
     }));
   }
   return <>

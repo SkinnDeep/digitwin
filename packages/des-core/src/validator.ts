@@ -168,7 +168,7 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
 
   const nodes = entries('nodes');
   for (const { value, path } of nodes) {
-    checkFields(value, path, { name: string, pose, assetRef: optional(assetRef) });
+    checkFields(value, path, { name: string, pose, flowPosition: optional(shape({ x: finite, y: finite })), assetRef: optional(assetRef) });
     const fields = string(value.kind) ? nodeFields.get(value.kind) : undefined;
     if (fields) checkFields(value, path, fields);
     else errors.push(`Invalid ${path}.kind`);

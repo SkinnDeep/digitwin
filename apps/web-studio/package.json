@@ -14,6 +14,7 @@
     "@digitwin/des-core": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@xyflow/react": "^13.0.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.187.0",

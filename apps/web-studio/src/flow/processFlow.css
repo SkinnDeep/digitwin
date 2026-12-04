@@ -1,0 +1,164 @@
+.process-flow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f5f8f8;
+  border: 1px solid #b8c4c8;
+  color: #203238;
+  font: 0.875rem/1.4 "Arial", sans-serif;
+}
+
+.process-flow__toolbar,
+.process-flow__palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid #b8c4c8;
+}
+
+.process-flow__toolbar {
+  justify-content: space-between;
+  background: #e5edef;
+}
+
+.process-flow__toolbar h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.process-flow button,
+.process-flow select {
+  font: inherit;
+  min-height: 1.9rem;
+  max-width: 100%;
+  background: #fbfcfc;
+  border: 1px solid #87999f;
+  border-radius: 3px;
+  padding: 0.15rem 0.45rem;
+  color: inherit;
+}
+
+.process-flow button:enabled:hover {
+  background: #e5eef1;
+  cursor: pointer;
+}
+
+.process-flow button:disabled {
+  border-color: #bcc8cc;
+  color: #5f7076;
+}
+
+.process-flow button:focus-visible,
+.process-flow select:focus-visible,
+.process-flow .react-flow__node:focus-visible {
+  outline: 2px solid #a85a0c;
+  outline-offset: 2px;
+}
+
+.process-flow__resource {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.process-flow__resource select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.process-flow__canvas {
+  flex: 1 0 18rem;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  position: relative;
+  background: #eef3f4;
+}
+
+.process-flow__graph {
+  color-scheme: light;
+  --xy-background-color: #eef3f4;
+  --xy-edge-stroke: #536d77;
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: #a85a0c;
+  --xy-connectionline-stroke: #536d77;
+}
+
+.process-flow .flow-node {
+  display: grid;
+  align-content: center;
+  padding: 0.4rem 0.65rem;
+  background: #f9fbfc;
+  border: 1px solid #718891;
+  border-left-width: 4px;
+  border-radius: 4px;
+  color: #203238;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.process-flow .flow-node--source,
+.process-flow .flow-node--sink {
+  background: #dce8ec;
+  border-left-color: #416779;
+}
+
+.process-flow .flow-node--logic {
+  border-left-color: #446e7d;
+  background: #e4edf1;
+}
+
+.process-flow .flow-node.selected {
+  border-color: #a85a0c;
+  box-shadow: 0 0 0 1px #a85a0c;
+}
+
+.process-flow .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  background: #4f6d79;
+  border-color: #f9fbfc;
+}
+
+.process-flow .flow-edge--logic .react-flow__edge-path {
+  stroke-dasharray: 5 3;
+}
+
+.process-flow .react-flow__controls {
+  box-shadow: none;
+  border: 1px solid #87999f;
+  border-radius: 3px;
+}
+
+.process-flow .react-flow__controls-button {
+  padding: 4px;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.process-flow .react-flow__controls-button + .react-flow__controls-button {
+  border-top: 1px solid #b8c4c8;
+}
+
+.process-flow__empty,
+.process-flow__error {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  background: #f5f8f8;
+  border: 1px solid #c2ced2;
+  pointer-events: none;
+}
+
+.process-flow__error {
+  border-color: #ad6037;
+}

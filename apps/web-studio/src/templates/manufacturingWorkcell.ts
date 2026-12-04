@@ -11,18 +11,22 @@ export function createManufacturingWorkcellModel(): SimModelDocument {
     nodes: [
       {
         id: 'src-1', name: 'Part Feed', kind: 'source', pose: pose(-7.8),
+        flowPosition: { x: 0, y: 0 },
         interarrival: { type: 'constant', value: 9 },
       },
       {
         id: 'conv-infeed', name: 'Infeed Conveyor', kind: 'conveyor', pose: pose(-7),
+        flowPosition: { x: 224, y: 0 },
         length: 4, speed: 0.8, accumulating: true,
       },
       {
         id: 'rotary-6', name: 'Six-Station Rotary Table', kind: 'rotaryTable', pose: pose(-1.8),
+        flowPosition: { x: 448, y: 0 },
         stations: 6, indexTime: 1, dwellTime: { type: 'constant', value: 2 },
       },
       {
         id: 'proc-inspect', name: 'Robot Inspection', kind: 'processor', pose: pose(0.3),
+        flowPosition: { x: 0, y: 156 },
         processTime: { type: 'triangular', min: 4, mode: 5, max: 7 },
         requiredResource: { poolId: 'robot-arm-1', quantity: 1 },
         reliability: {
@@ -33,9 +37,10 @@ export function createManufacturingWorkcellModel(): SimModelDocument {
       },
       {
         id: 'conv-outfeed', name: 'Outfeed Conveyor', kind: 'conveyor', pose: pose(1.5),
+        flowPosition: { x: 224, y: 156 },
         length: 4, speed: 0.8, accumulating: true,
       },
-      { id: 'sink-1', name: 'Finished Parts', kind: 'sink', pose: pose(6.3) },
+      { id: 'sink-1', name: 'Finished Parts', kind: 'sink', pose: pose(6.3), flowPosition: { x: 448, y: 156 } },
     ],
     edges: [
       { id: 'feed-infeed', from: 'src-1', to: 'conv-infeed', kind: 'material' },
