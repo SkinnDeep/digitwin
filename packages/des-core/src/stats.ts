@@ -13,6 +13,7 @@ export class StationStatsTracker {
   private readonly leadTimeSamples: number[] = [];
   private leadTimeCount = 0;
   private leadTimeSum = 0;
+  private lastStateUpdateTime = 0;
 
   constructor(nodeIds: string[]) {
     for (const nodeId of nodeIds) {
@@ -32,8 +33,16 @@ export class StationStatsTracker {
     return station;
   }
 
+  private validateTime(now: number): void {
+    if (!Number.isFinite(now) || now < this.lastStateUpdateTime) {
+      throw new RangeError(`Stats time must be finite and at least ${this.lastStateUpdateTime}`);
+    }
+  }
+
   setState(nodeId: string, state: StationState, now: number): void {
     const station = this.station(nodeId);
+    this.validateTime(now);
+    this.lastStateUpdateTime = now;
     if (station.state === state) return;
     station.durations[station.state] += now - station.since;
     station.state = state;
@@ -61,6 +70,7 @@ export class StationStatsTracker {
   }
 
   snapshot(now: number): KpiSnapshot {
+    this.validateTime(now);
     let totalWip = 0;
     let utilizationSum = 0;
     const entries: Array<[string, StationKpi]> = [];

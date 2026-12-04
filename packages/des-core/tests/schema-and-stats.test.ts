@@ -96,3 +96,31 @@ describe('StationStatsTracker', () => {
     expect(stats.getLeadTimeTotals()).toEqual({ count: 2, sum: 10 });
   });
 });
+
+describe('stats timestamps', () => {
+  it('rejects stale and nonfinite times without changing the tracker', () => {
+    const stats = new StationStatsTracker(['p1', 'p2']);
+    stats.setState('p1', 'processing', 5);
+    const saved = stats.snapshot(5);
+
+    for (const now of [-1, 4, NaN, Infinity, -Infinity]) {
+      expect(() => stats.setState('p2', 'processing', now)).toThrow(RangeError);
+      expect(() => stats.setState('p1', 'processing', now)).toThrow(RangeError);
+      expect(() => stats.snapshot(now)).toThrow(RangeError);
+    }
+    expect(stats.snapshot(5)).toEqual(saved);
+
+    stats.setState('p2', 'setup', 5);
+    const equalTime = stats.snapshot(5);
+    expect(equalTime.stations.p2.state).toBe('setup');
+    expect(equalTime.stations.p2.stateDurations.setup).toBe(0);
+  });
+
+  it('allows projection without advancing the state-transition clock', () => {
+    const stats = new StationStatsTracker(['p1']);
+    const projected = stats.snapshot(10);
+    stats.setState('p1', 'processing', 5);
+    expect(projected.stations.p1.stateDurations.idle).toBe(10);
+    expect(stats.snapshot(6).stations.p1.stateDurations.processing).toBe(1);
+  });
+});
