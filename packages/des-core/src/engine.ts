@@ -40,6 +40,7 @@ interface StationRuntime {
 }
 
 interface ResourceRequest {
+  owner: number;
   quantity: number;
   priority: number;
   start: () => void;
@@ -48,7 +49,22 @@ interface ResourceRequest {
 class ResourcePool {
   private readonly waiting: ResourceRequest[] = [];
 
-  constructor(private available: number) {}
+  private readonly held = new Map<number, number>();
+
+  constructor(private readonly id: string, private available: number) {}
+
+  assertCanRelease(owner: number, quantity: number): void {
+    if ((this.held.get(owner) ?? 0) < quantity) {
+      throw new Error(`Entity ${owner} cannot release ${quantity} from pool "${this.id}": insufficient holdings`);
+    }
+  }
+
+  mergeOwnership(from: number, into: number): void {
+    const quantity = this.held.get(from);
+    if (quantity === undefined) return;
+    this.held.delete(from);
+    this.held.set(into, (this.held.get(into) ?? 0) + quantity);
+  }
 
   acquire(request: ResourceRequest): void {
     const index = this.waiting.findIndex((waiting) => waiting.priority > request.priority);
@@ -57,7 +73,11 @@ class ResourcePool {
     this.grantAvailable();
   }
 
-  release(quantity: number): void {
+  release(owner: number, quantity: number): void {
+    this.assertCanRelease(owner, quantity);
+    const remaining = this.held.get(owner)! - quantity;
+    if (remaining === 0) this.held.delete(owner);
+    else this.held.set(owner, remaining);
     this.available += quantity;
     this.grantAvailable();
   }
@@ -66,6 +86,7 @@ class ResourcePool {
     while (this.waiting.length > 0 && this.waiting[0].quantity <= this.available) {
       const request = this.waiting.shift()!;
       this.available -= request.quantity;
+      this.held.set(request.owner, (this.held.get(request.owner) ?? 0) + request.quantity);
       request.start();
     }
   }
@@ -138,7 +159,7 @@ export class SimEngine {
       from.next ??= this.stations.get(edge.to)!;
     }
     for (const resource of this.doc.resources) {
-      this.pools.set(resource.id, new ResourcePool(resource.capacity));
+      this.pools.set(resource.id, new ResourcePool(resource.id, resource.capacity));
     }
     for (const station of this.stations.values()) {
       if (station.spec.kind === 'source' && station.spec.maxEntities !== 0) {
@@ -302,11 +323,16 @@ export class SimEngine {
     if (!entity) return;
     if (station.belt && !station.belt.running) return;
     if (!next || !this.canAccept(next)) {
-      this.setState(station, 'blocked');
+      this.setState(station, station.reliability && !station.reliability.available ? 'down' : 'blocked');
       next?.waitingUpstream.add(station);
       return;
     }
 
+    if (next.spec.kind === 'logic' && next.spec.logicType === 'ReleaseResource') {
+      const pool = this.pools.get(next.spec.poolId ?? '');
+      if (!pool) throw new Error('Missing resource pool for ' + next.spec.id);
+      pool.assertCanRelease(entity.entityId, next.spec.quantity ?? 1);
+    }
     next.waitingUpstream.delete(station);
     if (spec.kind === 'queue') {
       if (last) station.buffer.pop();
@@ -365,7 +391,7 @@ export class SimEngine {
       if (requirement) {
         this.setState(station, 'idle');
         this.pools.get(requirement.poolId)!.acquire({
-          quantity: requirement.quantity, priority: 0, start: () => this.startProcessor(station),
+          owner: moved.entityId, quantity: requirement.quantity, priority: 0, start: () => this.startProcessor(station),
         });
       } else {
         this.startProcessor(station);
@@ -401,7 +427,7 @@ export class SimEngine {
       station.blockedOutbound = station.active;
       this.transfers.add(station);
       const requirement = spec.requiredResource;
-      if (requirement) this.pools.get(requirement.poolId)!.release(requirement.quantity);
+      if (requirement) this.pools.get(requirement.poolId)!.release(station.active!.entityId, requirement.quantity);
     });
   }
 
@@ -417,7 +443,9 @@ export class SimEngine {
     const keepWorking = controller.onShift && controller.failed &&
       station.spec.reliability?.preemptActive === false && work?.due !== undefined;
     if (!controller.available && !keepWorking) {
-      if (work?.due !== undefined) {
+      // The current timestamp closes the interval in which this work was earned.
+      // Keep its already-due completion, even when the next shift never opens.
+      if (work?.due !== undefined && work.due > this.simTime) {
         work.remaining = Math.max(0, work.due - this.simTime);
         work.due = undefined;
         work.generation++;
@@ -469,7 +497,10 @@ export class SimEngine {
     const finish = () => {
       if (operation === 'Batch') {
         const [first, ...consumed] = station.buffer.splice(0);
-        for (const item of consumed) this.activeEntities.delete(item.entityId);
+        for (const item of consumed) {
+          this.activeEntities.delete(item.entityId);
+          for (const pool of this.pools.values()) pool.mergeOwnership(item.entityId, first.entityId);
+        }
         this.stats.updateWip(spec.id, -consumed.length);
         this.output(station, first);
       } else {
@@ -502,10 +533,10 @@ export class SimEngine {
       if (!pool) throw new Error('Missing resource pool for ' + spec.id);
       if (operation === 'AcquireResource') {
         this.setState(station, 'idle');
-        pool.acquire({quantity:count, priority:0, start: finish});
+        pool.acquire({owner: entity.entityId, quantity: count, priority: 0, start: finish});
         return;
       }
-      pool.release(count);
+      pool.release(entity.entityId, count);
     }
     finish();
   }

@@ -153,3 +153,40 @@ it('handles an external stop issued synchronously by the exit sensor', () => {
   engine.runUntil(10);
   expect(engine.getKpiSnapshot().totalThroughput).toBe(1);
 });
+it.each(['shift', 'failure'])('completes fully earned work at the %s boundary', boundary => {
+  const uptime = boundary === 'shift'
+    ? {shifts: [{startSec: 0, endSec: 4}]}
+    : {reliability: {mtbf: constant(4), mttr: constant(10), preemptActive: true}};
+  const engine = new SimEngine(line([{...base, kind: 'processor', processTime: constant(4), ...uptime}], 2));
+  engine.runUntil(4);
+  expect(engine.getKpiSnapshot().totalThroughput).toBe(1);
+  expect(engine.getKpiSnapshot().stations.m.state).toBe('down');
+  engine.runUntil(6);
+  expect(engine.getKpiSnapshot().stations.m.stateDurations.down).toBe(2);
+});
+
+it('rejects release by a split child while a different entity holds the resource', () => {
+  const model = line([
+    {...base, id: 'a', kind: 'logic', logicType: 'AcquireResource', poolId: 'tool'},
+    {...base, id: 'split', kind: 'logic', logicType: 'Split', quantity: 2},
+    {...base, id: 'work', kind: 'processor', processTime: constant(2)},
+    {...base, id: 'r', kind: 'logic', logicType: 'ReleaseResource', poolId: 'tool'},
+  ], 2);
+  model.resources.push({id:'tool',name:'Tool',capacity:1});
+  const engine = new SimEngine(model);
+  expect(() => engine.runUntil(10)).toThrow(/release.*tool/i);
+  expect(engine.getKpiSnapshot().stations.r.throughputCount).toBe(1);
+  expect(engine.getKpiSnapshot().stations.work.throughputCount).toBe(1);
+});
+
+it('combines acquired quantities when entity identities merge in a batch', () => {
+  const model = line([
+    {...base, id: 'a', kind: 'logic', logicType: 'AcquireResource', poolId: 'tool'},
+    {...base, id: 'b', kind: 'logic', logicType: 'Batch', quantity: 2},
+    {...base, id: 'r', kind: 'logic', logicType: 'ReleaseResource', poolId: 'tool', quantity: 2},
+  ], 4);
+  model.resources.push({id:'tool',name:'Tool',capacity:2});
+  const engine = new SimEngine(model);
+  engine.runUntil(10);
+  expect(engine.getKpiSnapshot().totalThroughput).toBe(2);
+});
