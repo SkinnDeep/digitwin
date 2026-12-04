@@ -26,19 +26,19 @@ fn validate_model_path(path: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_model_file(path: String) -> Result<String, String> {
+fn open_model_file(path: String) -> Result<String, String> {
     validate_model_path(&path)?;
     fs::read_to_string(Path::new(&path)).map_err(|err| format!("Failed to read model file: {err}"))
 }
 
 #[tauri::command]
-pub fn save_model_file(path: String, json: String) -> Result<(), String> {
+fn save_model_file(path: String, json: String) -> Result<(), String> {
     validate_model_path(&path)?;
     fs::write(Path::new(&path), json).map_err(|err| format!("Failed to write model file: {err}"))
 }
 
 #[tauri::command]
-pub fn bridge_status() -> BridgeStatus {
+fn bridge_status() -> BridgeStatus {
     BridgeStatus {
         running: false,
         bind_host: "127.0.0.1".to_string(),
