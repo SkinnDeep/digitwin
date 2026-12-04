@@ -76,8 +76,9 @@ export class SimWorkerHost {
             throw new RangeError('Simulation speed must be finite and positive');
           }
           if (this.headless && !msg.headless) {
-            const lastPose = Math.floor(this.elapsedMs * POSE_HZ / MS_PER_SECOND);
-            this.nextPose = lastPose + 1;
+            const estimatedPose = Math.floor(this.elapsedMs * POSE_HZ / MS_PER_SECOND);
+            this.nextPose = Math.max(this.nextPose, estimatedPose);
+            while (this.nextPoseAtMs <= this.elapsedMs) this.nextPose++;
           }
           this.startWallMs = this.elapsedMs;
           this.startSimTime = engine.simTime;
@@ -114,7 +115,7 @@ export class SimWorkerHost {
         throw new RangeError('Worker tick requires a finite, nonnegative wall-time delta');
       }
       while (true) {
-        const poseAtMs = this.headless ? Infinity : this.nextPose * MS_PER_SECOND / POSE_HZ;
+        const poseAtMs = this.headless ? Infinity : this.nextPoseAtMs;
         const kpiAtMs = this.nextKpi * KPI_INTERVAL_MS;
         const sampleAtMs = Math.min(poseAtMs, kpiAtMs);
         if (sampleAtMs > endWallMs) break;
@@ -153,6 +154,10 @@ export class SimWorkerHost {
 
   private simTimeAt(wallMs: number): number {
     return this.startSimTime + (wallMs - this.startWallMs) * this.speed / MS_PER_SECOND;
+  }
+
+  private get nextPoseAtMs(): number {
+    return this.nextPose * MS_PER_SECOND / POSE_HZ;
   }
 
   private flushTagWrites(): void {

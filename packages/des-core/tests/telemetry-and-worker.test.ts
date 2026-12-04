@@ -93,6 +93,28 @@ describe('PoseBufferWriter & SimWorkerHost', () => {
       .toEqual([0.1, 0.2]);
   });
 
+  it('resumes pose sampling after headless mode without replaying elapsed frames', () => {
+    const sent: WorkerOutboundMessage[] = [];
+    const host = new SimWorkerHost(message => sent.push(message));
+    const poseTimes = () => sent.flatMap(message => message.type === 'POSE_FRAME' ? [message.simTime] : []);
+    host.handleMessage({ type: 'LOAD_MODEL', model });
+    host.handleMessage({ type: 'START', speed: 1 });
+    host.tick(31 * 1000 / 60);
+    expect(poseTimes()).toHaveLength(31);
+
+    host.handleMessage({ type: 'START', speed: 1, headless: true });
+    host.handleMessage({ type: 'START', speed: 1 });
+    host.tick(0);
+    expect(poseTimes()).toHaveLength(31);
+
+    host.handleMessage({ type: 'START', speed: 1, headless: true });
+    host.tick(1001);
+    host.handleMessage({ type: 'START', speed: 1 });
+    host.tick(17);
+    expect(poseTimes()).toHaveLength(32);
+    expect(poseTimes().at(-1)).toBeCloseTo(92 / 60);
+  });
+
   it('sends protocol commands and unsubscribes from worker responses', () => {
     const endpoint = Object.assign(new EventTarget(), {
       postMessage: (message: unknown) => endpoint.dispatchEvent(new MessageEvent('message', { data: message })),
