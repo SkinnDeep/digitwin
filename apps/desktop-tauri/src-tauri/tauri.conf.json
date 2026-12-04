@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DigiTwin Studio",
+  "version": "0.1.0",
+  "identifier": "io.github.skinndeep.digitwin",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @digitwin/web-studio dev",
+    "devUrl": "http://localhost:5173/digitwin/",
+    "beforeBuildCommand": "pnpm --filter @digitwin/web-studio build",
+    "frontendDist": "../../web-studio/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "DigiTwin Studio",
+        "width": 1440,
+        "height": 900,
+        "resizable": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": false
+  }
+}

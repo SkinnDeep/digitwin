@@ -1,5 +1,10 @@
 {
   "name": "@digitwin/desktop-tauri",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "scripts": {
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "typecheck": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "build": "cargo build --manifest-path src-tauri/Cargo.toml"
+  }
 }
