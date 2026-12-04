@@ -43,22 +43,20 @@ export const DashboardPanel: React.FC = () => {
     [kpiSnapshot],
   );
 
-  if (!kpiSnapshot) {
-    return (
-      <section aria-label="Live KPI Dashboard" className="dt-panel dt-dashboard-empty">
-        <div className="dt-panel-header">
-          <h2 className="dt-panel-title">Live KPIs</h2>
-        </div>
-        <p className="dt-empty-copy">
-          Run or fast-forward the simulation to populate OEE, WIP, and lead-time metrics.
-        </p>
-      </section>
-    );
-  }
+  const emptySnapshot = {
+    simTime: 0,
+    totalThroughput: 0,
+    totalWip: 0,
+    oee: 0,
+    meanLeadTime: 0,
+    leadTimeSamples: [],
+    stations: {},
+  };
+  const activeSnapshot = kpiSnapshot ?? emptySnapshot;
 
   const handleExport = () => {
     const slug = modelName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'digitwin';
-    downloadCsvFile(`${slug}-kpis.csv`, exportKpiToCsv(kpiSnapshot));
+    downloadCsvFile(`${slug}-kpis.csv`, exportKpiToCsv(activeSnapshot));
   };
 
   return (
@@ -73,25 +71,36 @@ export const DashboardPanel: React.FC = () => {
       <div className="dt-kpi-grid">
         <div className="dt-kpi-card">
           <span className="dt-kpi-label">OEE</span>
-          <strong className="dt-kpi-value">{(kpiSnapshot.oee * 100).toFixed(1)}%</strong>
+          <strong className="dt-kpi-value" data-testid="kpi-oee">
+            {(activeSnapshot.oee * 100).toFixed(1)}%
+          </strong>
         </div>
         <div className="dt-kpi-card">
           <span className="dt-kpi-label">Throughput</span>
-          <strong className="dt-kpi-value">{kpiSnapshot.totalThroughput}</strong>
+          <strong className="dt-kpi-value" data-testid="kpi-throughput">
+            {activeSnapshot.totalThroughput}
+          </strong>
         </div>
         <div className="dt-kpi-card">
           <span className="dt-kpi-label">WIP</span>
-          <strong className="dt-kpi-value">{kpiSnapshot.totalWip}</strong>
+          <strong className="dt-kpi-value">{activeSnapshot.totalWip}</strong>
         </div>
         <div className="dt-kpi-card">
           <span className="dt-kpi-label">Mean Lead Time</span>
-          <strong className="dt-kpi-value">{kpiSnapshot.meanLeadTime.toFixed(2)}s</strong>
+          <strong className="dt-kpi-value">{activeSnapshot.meanLeadTime.toFixed(2)}s</strong>
         </div>
         <div className="dt-kpi-card">
           <span className="dt-kpi-label">Sim Time</span>
-          <strong className="dt-kpi-value">{kpiSnapshot.simTime.toFixed(1)}s</strong>
+          <strong className="dt-kpi-value">{activeSnapshot.simTime.toFixed(1)}s</strong>
         </div>
       </div>
+
+      {!kpiSnapshot ? (
+        <p className="dt-empty-copy">
+          Run or fast-forward the simulation to populate station utilization and lead-time charts.
+        </p>
+      ) : (
+        <>
 
       <div className="dt-chart-block">
         <h3 className="dt-chart-title">Station State Durations (s)</h3>
@@ -132,6 +141,8 @@ export const DashboardPanel: React.FC = () => {
           </div>
         )}
       </div>
+        </>
+      )}
     </section>
   );
 };
