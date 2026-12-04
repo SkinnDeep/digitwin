@@ -129,3 +129,77 @@ it('holds a shared resource through setup and processing, then releases it when 
   expect(kpi.totalWip).toBe(1);
   expect(engine.getActiveEntities()[0].nodeId).toBe('p1');
 });
+
+function zeroTimeModel(interarrival: Extract<SimModelDocument['nodes'][number], { kind: 'source' }>['interarrival']): SimModelDocument {
+  return {
+    schemaVersion: '1.0.0',
+    metadata: { name: 'Zero-time work', units: 'meters', seed: 5 },
+    nodes: [
+      { id: 'src', name: 'Source', kind: 'source', interarrival, pose: nodePose },
+      { id: 'p1', name: 'P1', kind: 'processor', processTime: { type: 'constant', value: 0 }, pose: nodePose },
+      { id: 'p2', name: 'P2', kind: 'processor', processTime: { type: 'constant', value: 0 }, pose: nodePose },
+      { id: 'out', name: 'Out', kind: 'sink', pose: nodePose },
+    ],
+    edges: [
+      { id: 'src-p1', from: 'src', to: 'p1', kind: 'material' },
+      { id: 'p1-p2', from: 'p1', to: 'p2', kind: 'material' },
+      { id: 'p2-out', from: 'p2', to: 'out', kind: 'material' },
+    ],
+    resources: [],
+    plcTags: [],
+    experiments: [],
+  };
+}
+
+it('diagnoses a zero-time processor cycle across successive step calls', () => {
+  const model = zeroTimeModel({ type: 'constant', value: 1 });
+  model.edges[2].to = 'p1';
+  const engine = new SimEngine(model);
+  expect(() => {
+    for (let steps = 0; steps < 100_001; steps++) engine.step();
+  }).toThrow(/same-timestamp operation limit.*time 0.*p[12]/);
+  expect(() => engine.step()).toThrow(/same-timestamp operation limit/);
+  engine.reset();
+  expect(engine.step()).toBe(true);
+});
+
+it('bounds runUntil for an unbounded source whose interarrival samples underflow to zero', () => {
+  const engine = new SimEngine(zeroTimeModel({ type: 'lognormal', mu: -1000, sigma: 1 }));
+  const step = engine.step.bind(engine);
+  let calls = 0;
+  engine.step = () => {
+    if (++calls > 100_000) throw new Error('Test step budget exhausted');
+    return step();
+  };
+
+  expect(() => engine.runUntil(1)).toThrow(/same-timestamp operation limit.*time 0/);
+});
+
+it('finishes ordinary finite same-timestamp work and replays after reset', () => {
+  const model = zeroTimeModel({ type: 'constant', value: 0 });
+  const source = model.nodes[0];
+  if (source.kind !== 'source') throw new Error('Expected source fixture');
+  source.maxEntities = 20;
+  const engine = new SimEngine(model);
+  engine.runUntil(0);
+  const kpi = engine.getKpiSnapshot();
+  expect(kpi.totalThroughput).toBe(20);
+  expect(kpi.totalWip).toBe(0);
+  engine.reset();
+  engine.runUntil(0);
+  expect(engine.getKpiSnapshot()).toEqual(kpi);
+});
+
+it('allows zero interarrival when processor backpressure advances the clock', () => {
+  const model = zeroTimeModel({ type: 'constant', value: 0 });
+  const processor = model.nodes[1];
+  if (processor.kind !== 'processor') throw new Error('Expected processor fixture');
+  processor.processTime = { type: 'constant', value: 1 };
+  const engine = new SimEngine(model);
+
+  engine.runUntil(3);
+  const kpi = engine.getKpiSnapshot();
+  expect(kpi.totalThroughput).toBe(3);
+  expect(kpi.stations.src.state).toBe('blocked');
+  expect(kpi.totalWip).toBe(2);
+});

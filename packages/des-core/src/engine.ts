@@ -64,6 +64,8 @@ class ResourcePool {
   }
 }
 
+const MAX_OPERATIONS_PER_TIMESTAMP = 100_000;
+
 const stateCodes: Record<StationState, number> = {
   idle: 0, processing: 1, blocked: 2, starved: 3, down: 4, setup: 5,
 };
@@ -80,6 +82,9 @@ export class SimEngine {
   readonly tagBus?: TagBusHook;
   private stats!: StationStatsTracker;
   private nextEntityId = 1;
+  private operationTime = 0;
+  private operationsAtTime = 0;
+  private operationLimitError?: Error;
 
   constructor(doc: SimModelDocument, options?: { seedOverride?: number; tagBus?: TagBusHook }) {
     const validated = validateModel(doc);
@@ -99,6 +104,9 @@ export class SimEngine {
     this.activeEntities.clear();
     this.transfers.clear();
     this.nextEntityId = 1;
+    this.operationTime = 0;
+    this.operationsAtTime = 0;
+    this.operationLimitError = undefined;
     this.stats = new StationStatsTracker(this.doc.nodes.map((node) => node.id));
 
     const rng = new SeededRng(seed);
@@ -136,12 +144,16 @@ export class SimEngine {
   }
 
   step(): boolean {
-    const event = this.events.pop();
+    if (this.operationLimitError) throw this.operationLimitError;
+    const event = this.events.peek();
     if (!event) return false;
+    this.countOperation(event.timestamp, event.type, event.nodeId);
+    this.events.pop();
     this.clock.advanceTo(event.timestamp);
     (event.payload as () => void)();
     // Process same-time transfers iteratively, including any released upstream capacity.
     for (const station of this.transfers) {
+      this.countOperation(this.simTime, 'material transfer', station.spec.id);
       this.transfers.delete(station);
       this.transfer(station);
     }
@@ -149,6 +161,7 @@ export class SimEngine {
   }
 
   runUntil(targetTime: number): void {
+    if (this.operationLimitError) throw this.operationLimitError;
     if (!Number.isFinite(targetTime) || targetTime < this.simTime) {
       throw new RangeError('Simulation target must be finite and at least the current time');
     }
@@ -173,6 +186,21 @@ export class SimEngine {
       ...entity, position: [...entity.position], rotation: [...entity.rotation],
       stateCode: stateCodes[this.stations.get(entity.nodeId)!.state],
     }));
+  }
+
+  private countOperation(time: number, action: string, nodeId: string): void {
+    if (time !== this.operationTime) {
+      this.operationTime = time;
+      this.operationsAtTime = 0;
+    }
+    if (++this.operationsAtTime > MAX_OPERATIONS_PER_TIMESTAMP) {
+      this.operationLimitError = new Error(
+        `Simulation exceeded the same-timestamp operation limit of ${MAX_OPERATIONS_PER_TIMESTAMP} `
+        + `at time ${time} during ${action} at station "${nodeId}". Check for a zero-duration cycle `
+        + 'or a source that generates indefinitely without advancing the simulation clock.',
+      );
+      throw this.operationLimitError;
+    }
   }
 
   private setState(station: StationRuntime, state: StationState): void {
@@ -260,12 +288,6 @@ export class SimEngine {
       this.setState(station, 'idle');
       if (station.generated < (spec.maxEntities ?? Infinity)) {
         const delay = this.sampleDuration(station, spec.interarrival);
-        const interarrival = spec.interarrival;
-        const alwaysZero = (interarrival.type === 'constant' && interarrival.value === 0)
-          || (interarrival.type === 'empirical' && interarrival.samples.every((sample) => sample === 0));
-        if (spec.maxEntities === undefined && (alwaysZero || (delay > 0 && this.simTime + delay === this.simTime))) {
-          throw new RangeError(`Unbounded source "${spec.id}" must advance simulation time`);
-        }
         this.schedule(station, 'arrival', delay, () => this.arrive(station));
       }
     } else if (spec.kind === 'queue') {
