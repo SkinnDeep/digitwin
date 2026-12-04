@@ -4,15 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @digitwin/des-core build && vite",
-    "test": "pnpm --filter @digitwin/des-core build && vitest run",
-    "typecheck": "pnpm --filter @digitwin/des-core build && tsc --noEmit",
-    "build": "pnpm --filter @digitwin/des-core build && vite build",
+    "dev": "pnpm --filter @digitwin/des-core build && pnpm --filter @digitwin/plc-bridge build && vite",
+    "test": "pnpm --filter @digitwin/des-core build && pnpm --filter @digitwin/plc-bridge build && vitest run",
+    "typecheck": "pnpm --filter @digitwin/des-core build && pnpm --filter @digitwin/plc-bridge build && tsc --noEmit",
+    "build": "pnpm --filter @digitwin/des-core build && pnpm --filter @digitwin/plc-bridge build && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@digitwin/des-core": "workspace:*",
+    "@digitwin/plc-bridge": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@xyflow/react": "^13.0.3",

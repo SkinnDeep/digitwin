@@ -5,6 +5,7 @@ import { StepImportError } from './cad/stepValidation.js';
 import { DashboardPanel } from './dashboard/DashboardPanel.js';
 import { ExperimentDrawer } from './dashboard/ExperimentDrawer.js';
 import { ProcessFlowCanvas } from './flow/ProcessFlowCanvas.js';
+import { PlcTagDrawer } from './plc/PlcTagDrawer.js';
 import { poseBufferStore } from './state/poseBufferStore.js';
 import { useStudioStore } from './state/studioStore.js';
 import { Viewport3D } from './three/Viewport3D.js';
@@ -22,7 +23,7 @@ export const App: React.FC = () => {
   const setSpeed = useStudioStore((state) => state.setSpeed);
 
   const [activeTab, setActiveTab] = useState<'3d' | 'flow'>('3d');
-  const [railTab, setRailTab] = useState<'kpis' | 'experiment'>('kpis');
+  const [railTab, setRailTab] = useState<'kpis' | 'experiment' | 'plc'>('kpis');
   const [error, setError] = useState<string | null>(null);
   const [cadNotice, setCadNotice] = useState<string | null>(null);
 
@@ -247,8 +248,23 @@ export const App: React.FC = () => {
             >
               Experimenter
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === 'plc'}
+              className="dt-tab"
+              onClick={() => setRailTab('plc')}
+            >
+              PLC / I/O
+            </button>
           </div>
-          {railTab === 'kpis' ? <DashboardPanel /> : <ExperimentDrawer />}
+          {railTab === 'kpis' ? (
+            <DashboardPanel />
+          ) : railTab === 'experiment' ? (
+            <ExperimentDrawer />
+          ) : (
+            <PlcTagDrawer onApplyTagTable={() => {}} />
+          )}
         </aside>
       </main>
     </div>

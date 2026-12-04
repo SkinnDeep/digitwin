@@ -192,6 +192,9 @@ importers:
       '@digitwin/des-core':
         specifier: workspace:*
         version: link:../../packages/des-core
+      '@digitwin/plc-bridge':
+        specifier: workspace:*
+        version: link:../../packages/plc-bridge
       '@react-three/drei':
         specifier: ^10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
@@ -240,7 +243,7 @@ importers:
         version: 0.187.0
       jsdom:
         specifier: ^28.0.0
-        version: 28.1.0
+        version: 28.1.0(supports-color@7.2.0)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -249,31 +252,31 @@ importers:
         version: 8.4.1(@types/node@24.19.4)
       vitest:
         specifier: ^4.0.18
-        version: 4.1.12(@types/node@24.19.4)(jsdom@28.1.0)(vite@8.4.1(@types/node@24.19.4))
+        version: 4.1.12(@types/node@24.19.4)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.4.1(@types/node@24.19.4))
 
   packages/des-core:
     dependencies:
       '@stdlib/stats-base-dists-exponential-quantile':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(supports-color@7.2.0)
       '@stdlib/stats-base-dists-lognormal-quantile':
         specifier: ^0.2.3
-        version: 0.2.3
+        version: 0.2.3(supports-color@7.2.0)
       '@stdlib/stats-base-dists-normal-quantile':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(supports-color@7.2.0)
       '@stdlib/stats-base-dists-t-quantile':
         specifier: ^0.2.3
-        version: 0.2.3
+        version: 0.2.3(supports-color@7.2.0)
       '@stdlib/stats-base-dists-triangular-quantile':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(supports-color@7.2.0)
       '@stdlib/stats-base-dists-uniform-quantile':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(supports-color@7.2.0)
       '@stdlib/stats-base-dists-weibull-quantile':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(supports-color@7.2.0)
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -283,7 +286,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.0.18
-        version: 4.1.12(@types/node@24.19.4)(jsdom@28.1.0)(vite@8.4.1(@types/node@24.19.4))
+        version: 4.1.12(@types/node@24.19.4)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.4.1(@types/node@24.19.4))
 
   packages/plc-bridge:
     dependencies:
@@ -3931,32 +3934,32 @@ snapshots:
     dependencies:
       '@stdlib/utils-native-class': 0.2.3
 
-  '@stdlib/assert-napi-equal-typedarray-types@0.2.3':
+  '@stdlib/assert-napi-equal-typedarray-types@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/assert-napi-equal-types@0.2.3':
+  '@stdlib/assert-napi-equal-types@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/assert-napi-is-type@0.2.3':
+  '@stdlib/assert-napi-is-type@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-equal-types': 0.2.3
+      '@stdlib/assert-napi-equal-types': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/assert-napi-is-typedarray@0.2.3':
+  '@stdlib/assert-napi-is-typedarray@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -4140,329 +4143,329 @@ snapshots:
 
   '@stdlib/function-ctor@0.2.3': {}
 
-  '@stdlib/math-base-assert-is-even@0.2.5':
+  '@stdlib/math-base-assert-is-even@0.2.5(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-integer': 0.2.7
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-finite@0.2.3':
+  '@stdlib/math-base-assert-is-finite@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-finitef@0.2.3':
+  '@stdlib/math-base-assert-is-finitef@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float32-ninf': 0.2.3
       '@stdlib/constants-float32-pinf': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-float': 0.2.3
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-float': 0.2.3(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-infinite@0.2.3':
+  '@stdlib/math-base-assert-is-infinite@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-integer@0.2.7':
+  '@stdlib/math-base-assert-is-integer@0.2.7(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-special-floor': 0.2.4
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-nan@0.2.3':
+  '@stdlib/math-base-assert-is-nan@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-nanf@0.2.3':
+  '@stdlib/math-base-assert-is-nanf@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-float': 0.2.3
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-float': 0.2.3(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-negative-zero@0.2.3':
+  '@stdlib/math-base-assert-is-negative-zero@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-odd@0.3.2':
+  '@stdlib/math-base-assert-is-odd@0.3.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-even': 0.2.5
+      '@stdlib/math-base-assert-is-even': 0.2.5(supports-color@7.2.0)
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-create-int32': 0.0.3
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-create-int32': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-assert-is-positive-zero@0.2.3':
+  '@stdlib/math-base-assert-is-positive-zero@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-napi-binary@0.3.3':
+  '@stdlib/math-base-napi-binary@0.3.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/complex-float32-ctor': 0.1.1
       '@stdlib/complex-float32-reim': 0.1.4
       '@stdlib/complex-float64-ctor': 0.1.2
       '@stdlib/complex-float64-reim': 0.1.4
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-napi-quaternary@0.2.4':
+  '@stdlib/math-base-napi-quaternary@0.2.4(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-napi-ternary@0.3.2':
-    dependencies:
-      '@stdlib/complex-float32-ctor': 0.1.1
-      '@stdlib/complex-float32-reim': 0.1.4
-      '@stdlib/complex-float64-ctor': 0.1.2
-      '@stdlib/complex-float64-reim': 0.1.4
-      '@stdlib/utils-library-manifest': 0.2.4
-    transitivePeerDependencies:
-      - supports-color
-
-  '@stdlib/math-base-napi-unary@0.2.7':
+  '@stdlib/math-base-napi-ternary@0.3.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/complex-float32-ctor': 0.1.1
       '@stdlib/complex-float32-reim': 0.1.4
       '@stdlib/complex-float64-ctor': 0.1.2
       '@stdlib/complex-float64-reim': 0.1.4
-      '@stdlib/number-float16-base-to-float64': 0.1.2
-      '@stdlib/number-float16-ctor': 0.1.2
-      '@stdlib/number-float64-base-to-float16': 0.1.2
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-abs@0.2.3':
+  '@stdlib/math-base-napi-unary@0.2.7(supports-color@7.2.0)':
+    dependencies:
+      '@stdlib/complex-float32-ctor': 0.1.1
+      '@stdlib/complex-float32-reim': 0.1.4
+      '@stdlib/complex-float64-ctor': 0.1.2
+      '@stdlib/complex-float64-reim': 0.1.4
+      '@stdlib/number-float16-base-to-float64': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float16-ctor': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-float16': 0.1.2(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - supports-color
+
+  '@stdlib/math-base-special-abs@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-absf@0.2.3':
+  '@stdlib/math-base-special-absf@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float32-abs-mask': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/number-float32-base-to-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/number-float32-base-to-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-acos@0.2.4':
+  '@stdlib/math-base-special-acos@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-fourth-pi': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-asin': 0.2.4
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-asin': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-asin@0.2.4':
+  '@stdlib/math-base-special-asin@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-fourth-pi': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-beta@0.3.1':
+  '@stdlib/math-base-special-beta@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-e': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-betainc@0.2.3':
+  '@stdlib/math-base-special-betainc@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-special-kernel-betainc': 0.2.3
+      '@stdlib/math-base-special-kernel-betainc': 0.2.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-binomcoef@0.3.1':
+  '@stdlib/math-base-special-binomcoef@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-max-safe-integer': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-integer': 0.2.7
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-odd': 0.3.2
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-gcd': 0.3.2
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-odd': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gcd': 0.3.2(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-ceil@0.2.3':
+  '@stdlib/math-base-special-ceil@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-copysign@0.2.3':
+  '@stdlib/math-base-special-copysign@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
       '@stdlib/constants-float64-high-word-sign-mask': 0.2.1
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/number-float64-base-from-words': 0.2.3
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-from-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-cos@0.3.1':
+  '@stdlib/math-base-special-cos@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
       '@stdlib/constants-float64-high-word-exponent-mask': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-kernel-cos': 0.2.4
-      '@stdlib/math-base-special-kernel-sin': 0.2.4
-      '@stdlib/math-base-special-rempio2': 0.3.1
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-cos': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-sin': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-rempio2': 0.3.1(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-erfc@0.2.5':
+  '@stdlib/math-base-special-erfc@0.2.5(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/number-float64-base-set-low-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-low-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-erfcinv@0.2.4':
+  '@stdlib/math-base-special-erfcinv@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-erfinv@0.3.1':
+  '@stdlib/math-base-special-erfinv@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-exp@0.2.5':
+  '@stdlib/math-base-special-exp@0.2.5(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-ldexp': 0.2.5
-      '@stdlib/math-base-special-trunc': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-ldexp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-trunc': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-expm1@0.2.4':
+  '@stdlib/math-base-special-expm1@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-half-ln-two': 0.2.3
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/number-float64-base-from-words': 0.2.3
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-set-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/number-float64-base-from-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-factorial@0.3.2':
+  '@stdlib/math-base-special-factorial@0.3.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-max-nth-factorial': 0.1.1
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-integer': 0.2.7
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-floor@0.2.4':
+  '@stdlib/math-base-special-floor@0.2.4(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-fmod@0.1.1':
+  '@stdlib/math-base-special-fmod@0.1.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
@@ -4470,80 +4473,80 @@ snapshots:
       '@stdlib/constants-float64-high-word-sign-mask': 0.2.1
       '@stdlib/constants-float64-high-word-significand-mask': 0.2.3
       '@stdlib/constants-float64-min-base2-exponent': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/number-float64-base-from-words': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-from-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gamma-delta-ratio@0.3.1':
+  '@stdlib/math-base-special-gamma-delta-ratio@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-e': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
       '@stdlib/constants-float64-gamma-lanczos-g': 0.2.3
       '@stdlib/constants-float64-max-nth-factorial': 0.1.1
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-factorial': 0.3.2
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/math-base-special-gamma-lanczos-sum': 0.3.2
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-factorial': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma-lanczos-sum': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled@0.2.2':
+  '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled@0.2.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gamma-lanczos-sum@0.3.2':
+  '@stdlib/math-base-special-gamma-lanczos-sum@0.3.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gamma1pm1@0.3.1':
+  '@stdlib/math-base-special-gamma1pm1@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-eps': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-expm1': 0.2.4
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-expm1': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gamma@0.3.1':
+  '@stdlib/math-base-special-gamma@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-eulergamma': 0.2.3
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pi': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
       '@stdlib/constants-float64-sqrt-two-pi': 0.2.3
-      '@stdlib/math-base-assert-is-integer': 0.2.7
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-negative-zero': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-sin': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-negative-zero': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sin': 0.3.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gammainc@0.3.1':
+  '@stdlib/math-base-special-gammainc@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float32-smallest-normal': 0.2.3
       '@stdlib/constants-float64-e': 0.2.3
@@ -4558,35 +4561,35 @@ snapshots:
       '@stdlib/constants-float64-sqrt-eps': 0.2.3
       '@stdlib/constants-float64-sqrt-two-pi': 0.2.3
       '@stdlib/constants-float64-two-pi': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-erfc': 0.2.5
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled': 0.2.2
-      '@stdlib/math-base-special-gamma1pm1': 0.3.1
-      '@stdlib/math-base-special-gammaln': 0.3.1
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-log1pmx': 0.2.4
-      '@stdlib/math-base-special-max': 0.3.1
-      '@stdlib/math-base-special-min': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-powm1': 0.3.2
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/math-base-tools-continued-fraction': 0.2.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-erfc': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled': 0.2.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma1pm1': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammaln': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1pmx': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-max': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-min': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-powm1': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-tools-continued-fraction': 0.2.3(supports-color@7.2.0)
       '@stdlib/math-base-tools-evalpoly': 0.2.3
-      '@stdlib/math-base-tools-sum-series': 0.2.3
+      '@stdlib/math-base-tools-sum-series': 0.2.3(supports-color@7.2.0)
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-bool': 0.1.1
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-create-double': 0.0.3
+      '@stdlib/napi-argv-bool': 0.1.1(supports-color@7.2.0)
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-create-double': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gammaincinv@0.2.3':
+  '@stdlib/math-base-special-gammaincinv@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float32-max': 0.2.3
       '@stdlib/constants-float32-smallest-normal': 0.2.3
@@ -4594,51 +4597,51 @@ snapshots:
       '@stdlib/constants-float64-pinf': 0.2.3
       '@stdlib/constants-float64-sqrt-two-pi': 0.2.3
       '@stdlib/constants-float64-two-pi': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-erfcinv': 0.2.4
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/math-base-special-gammainc': 0.3.1
-      '@stdlib/math-base-special-gammaln': 0.3.1
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-min': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-sqrt': 0.2.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-erfcinv': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammainc': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammaln': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-min': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
       '@stdlib/math-base-tools-evalpoly': 0.2.3
-      debug: 2.6.9
+      debug: 2.6.9(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gammaln@0.3.1':
+  '@stdlib/math-base-special-gammaln@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-pi': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-sinpi': 0.3.1
-      '@stdlib/math-base-special-trunc': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-sinpi': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-trunc': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-gcd@0.3.2':
+  '@stdlib/math-base-special-gcd@0.3.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
       '@stdlib/constants-int32-max': 0.3.1
-      '@stdlib/math-base-assert-is-integer': 0.2.7
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-fmod': 0.1.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-fmod': 0.1.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-kernel-betainc@0.2.3':
+  '@stdlib/math-base-special-kernel-betainc@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-e': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
@@ -4650,35 +4653,35 @@ snapshots:
       '@stdlib/constants-float64-pi': 0.2.3
       '@stdlib/constants-float64-smallest-normal': 0.2.3
       '@stdlib/constants-int32-max': 0.3.1
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-asin': 0.2.4
-      '@stdlib/math-base-special-beta': 0.3.1
-      '@stdlib/math-base-special-binomcoef': 0.3.1
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-expm1': 0.2.4
-      '@stdlib/math-base-special-factorial': 0.3.2
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-gamma': 0.3.1
-      '@stdlib/math-base-special-gamma-delta-ratio': 0.3.1
-      '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled': 0.2.2
-      '@stdlib/math-base-special-gammainc': 0.3.1
-      '@stdlib/math-base-special-gammaln': 0.3.1
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/math-base-special-max': 0.3.1
-      '@stdlib/math-base-special-maxabs': 0.3.1
-      '@stdlib/math-base-special-min': 0.2.4
-      '@stdlib/math-base-special-minabs': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/math-base-tools-continued-fraction': 0.2.3
-      '@stdlib/math-base-tools-sum-series': 0.2.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-asin': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-beta': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-binomcoef': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-expm1': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-factorial': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma-delta-ratio': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma-lanczos-sum-expg-scaled': 0.2.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammainc': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammaln': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-max': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-maxabs': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-min': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-minabs': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-tools-continued-fraction': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-tools-sum-series': 0.2.3(supports-color@7.2.0)
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-kernel-betaincinv@0.2.3':
+  '@stdlib/math-base-special-kernel-betaincinv@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-eps': 0.2.3
       '@stdlib/constants-float64-half-pi': 0.2.3
@@ -4687,48 +4690,48 @@ snapshots:
       '@stdlib/constants-float64-smallest-normal': 0.2.3
       '@stdlib/constants-float64-smallest-subnormal': 0.2.3
       '@stdlib/constants-float64-sqrt-two': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-acos': 0.2.4
-      '@stdlib/math-base-special-asin': 0.2.4
-      '@stdlib/math-base-special-beta': 0.3.1
-      '@stdlib/math-base-special-betainc': 0.2.3
-      '@stdlib/math-base-special-cos': 0.3.1
-      '@stdlib/math-base-special-erfcinv': 0.2.4
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/math-base-special-expm1': 0.2.4
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-gamma-delta-ratio': 0.3.1
-      '@stdlib/math-base-special-gammaincinv': 0.2.3
-      '@stdlib/math-base-special-kernel-betainc': 0.2.3
-      '@stdlib/math-base-special-ldexp': 0.2.5
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/math-base-special-max': 0.3.1
-      '@stdlib/math-base-special-min': 0.2.4
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-round': 0.3.1
-      '@stdlib/math-base-special-signum': 0.2.3
-      '@stdlib/math-base-special-sin': 0.3.1
-      '@stdlib/math-base-special-sqrt': 0.2.3
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-acos': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-asin': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-beta': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-betainc': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-cos': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-erfcinv': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-expm1': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-gamma-delta-ratio': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-gammaincinv': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-betainc': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-ldexp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-max': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-min': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-round': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-signum': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-sin': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
       '@stdlib/math-base-tools-evalpoly': 0.2.3
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-kernel-cos@0.2.4':
+  '@stdlib/math-base-special-kernel-cos@0.2.4(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-kernel-sin@0.2.4':
+  '@stdlib/math-base-special-kernel-sin@0.2.4(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-ldexp@0.2.5':
+  '@stdlib/math-base-special-ldexp@0.2.5(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-max-base2-exponent': 0.2.3
@@ -4736,93 +4739,93 @@ snapshots:
       '@stdlib/constants-float64-min-base2-exponent-subnormal': 0.2.1
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-copysign': 0.2.3
-      '@stdlib/number-float64-base-exponent': 0.2.3
-      '@stdlib/number-float64-base-from-words': 0.2.3
-      '@stdlib/number-float64-base-normalize': 0.2.4
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-copysign': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-exponent': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-from-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-normalize': 0.2.4(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-ln@0.2.5':
+  '@stdlib/math-base-special-ln@0.2.5(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-ninf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-set-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-log1p@0.2.4':
+  '@stdlib/math-base-special-log1p@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-set-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-log1pmx@0.2.4':
+  '@stdlib/math-base-special-log1pmx@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-eps': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-log1p': 0.2.4
-      '@stdlib/math-base-tools-sum-series': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-log1p': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-tools-sum-series': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-max@0.3.1':
+  '@stdlib/math-base-special-max@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-positive-zero': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-positive-zero': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-maxabs@0.3.1':
+  '@stdlib/math-base-special-maxabs@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-max': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-max': 0.3.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-min@0.2.4':
+  '@stdlib/math-base-special-min@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-ninf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-negative-zero': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-negative-zero': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-minabs@0.2.4':
+  '@stdlib/math-base-special-minabs@0.2.4(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-min': 0.2.4
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-min': 0.2.4(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-pow@0.3.1':
+  '@stdlib/math-base-special-pow@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
@@ -4831,128 +4834,128 @@ snapshots:
       '@stdlib/constants-float64-ninf': 0.2.3
       '@stdlib/constants-float64-num-high-word-significand-bits': 0.1.1
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-integer': 0.2.7
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-odd': 0.3.2
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-copysign': 0.2.3
-      '@stdlib/math-base-special-ldexp': 0.2.5
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-set-high-word': 0.2.3
-      '@stdlib/number-float64-base-set-low-word': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-integer': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-odd': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-copysign': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-ldexp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-set-low-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
       '@stdlib/number-uint32-base-to-int32': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-powm1@0.3.2':
+  '@stdlib/math-base-special-powm1@0.3.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-expm1': 0.2.4
-      '@stdlib/math-base-special-fmod': 0.1.1
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-pow': 0.3.1
-      '@stdlib/math-base-special-trunc': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-expm1': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-fmod': 0.1.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-trunc': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-rempio2@0.3.1':
+  '@stdlib/math-base-special-rempio2@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-base-zeros': 0.2.3
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
       '@stdlib/constants-float64-high-word-exponent-mask': 0.2.3
       '@stdlib/constants-float64-high-word-significand-mask': 0.2.3
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/math-base-special-ldexp': 0.2.5
-      '@stdlib/math-base-special-round': 0.3.1
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-ldexp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-round': 0.3.1(supports-color@7.2.0)
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/napi-argv-float64array': 0.2.3
-      '@stdlib/napi-create-double': 0.0.3
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/napi-argv-float64array': 0.2.3(supports-color@7.2.0)
+      '@stdlib/napi-create-double': 0.0.3(supports-color@7.2.0)
       '@stdlib/napi-export': 0.3.1
-      '@stdlib/number-float64-base-from-words': 0.2.3
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/number-float64-base-get-low-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-from-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-low-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-round@0.3.1':
+  '@stdlib/math-base-special-round@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-assert-is-negative-zero': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-negative-zero': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-signum@0.2.3':
+  '@stdlib/math-base-special-signum@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-sin@0.3.1':
+  '@stdlib/math-base-special-sin@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-high-word-abs-mask': 0.2.3
       '@stdlib/constants-float64-high-word-exponent-mask': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-kernel-cos': 0.2.4
-      '@stdlib/math-base-special-kernel-sin': 0.2.4
-      '@stdlib/math-base-special-rempio2': 0.3.1
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-cos': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-sin': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-rempio2': 0.3.1(supports-color@7.2.0)
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-sinpi@0.3.1':
+  '@stdlib/math-base-special-sinpi@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-pi': 0.2.3
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/math-base-special-copysign': 0.2.3
-      '@stdlib/math-base-special-cos': 0.3.1
-      '@stdlib/math-base-special-fmod': 0.1.1
-      '@stdlib/math-base-special-sin': 0.3.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-copysign': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-cos': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-fmod': 0.1.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sin': 0.3.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-sqrt@0.2.3':
+  '@stdlib/math-base-special-sqrt@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-special-trunc@0.2.3':
+  '@stdlib/math-base-special-trunc@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-napi-unary': 0.2.7
-      '@stdlib/math-base-special-ceil': 0.2.3
-      '@stdlib/math-base-special-floor': 0.2.4
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-napi-unary': 0.2.7(supports-color@7.2.0)
+      '@stdlib/math-base-special-ceil': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-floor': 0.2.4(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/math-base-tools-continued-fraction@0.2.3':
+  '@stdlib/math-base-tools-continued-fraction@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-has-generator-support': 0.2.3
       '@stdlib/constants-float32-smallest-normal': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -4961,57 +4964,57 @@ snapshots:
       '@stdlib/function-ctor': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
 
-  '@stdlib/math-base-tools-sum-series@0.2.3':
+  '@stdlib/math-base-tools-sum-series@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-has-generator-support': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-argv-bool@0.1.1':
+  '@stdlib/napi-argv-bool@0.1.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-is-type': 0.2.3
+      '@stdlib/assert-napi-is-type': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-argv-double@0.2.2':
+  '@stdlib/napi-argv-double@0.2.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-is-type': 0.2.3
+      '@stdlib/assert-napi-is-type': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-argv-float64array@0.2.3':
+  '@stdlib/napi-argv-float64array@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-equal-typedarray-types': 0.2.3
-      '@stdlib/assert-napi-is-typedarray': 0.2.3
+      '@stdlib/assert-napi-equal-typedarray-types': 0.2.3(supports-color@7.2.0)
+      '@stdlib/assert-napi-is-typedarray': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-argv-float@0.2.3':
+  '@stdlib/napi-argv-float@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-is-type': 0.2.3
+      '@stdlib/assert-napi-is-type': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-argv-int32@0.2.3':
+  '@stdlib/napi-argv-int32@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/assert-napi-is-type': 0.2.3
+      '@stdlib/assert-napi-is-type': 0.2.3(supports-color@7.2.0)
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -5019,21 +5022,21 @@ snapshots:
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
 
-  '@stdlib/napi-create-double@0.0.3':
+  '@stdlib/napi-create-double@0.0.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-double': 0.2.2
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/napi-argv-double': 0.2.2(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/napi-create-int32@0.0.3':
+  '@stdlib/napi-create-int32@0.0.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-napi-status-ok': 0.2.3
       '@stdlib/napi-argv': 0.2.3
-      '@stdlib/napi-argv-int32': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/napi-argv-int32': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -5041,7 +5044,7 @@ snapshots:
 
   '@stdlib/number-ctor@0.2.3': {}
 
-  '@stdlib/number-float16-base-to-float32@0.1.2':
+  '@stdlib/number-float16-base-to-float32@0.1.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float16-exponent-bias': 0.3.1
       '@stdlib/constants-float16-exponent-mask': 0.1.1
@@ -5051,29 +5054,29 @@ snapshots:
       '@stdlib/constants-float32-exponent-bias': 0.2.3
       '@stdlib/constants-float32-exponent-mask': 0.2.3
       '@stdlib/constants-float32-num-significand-bits': 0.1.1
-      '@stdlib/number-float16-ctor': 0.1.2
-      '@stdlib/number-float32-base-to-float16': 0.1.1
-      '@stdlib/number-float64-base-to-float16': 0.1.2
+      '@stdlib/number-float16-ctor': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float32-base-to-float16': 0.1.1(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-float16': 0.1.2(supports-color@7.2.0)
       '@stdlib/number-float64-base-to-float32': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float16-base-to-float64@0.1.2':
+  '@stdlib/number-float16-base-to-float64@0.1.2(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/number-float16-base-to-float32': 0.1.2
-      '@stdlib/number-float16-ctor': 0.1.2
-      '@stdlib/number-float64-base-to-float16': 0.1.2
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float16-base-to-float32': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float16-ctor': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float64-base-to-float16': 0.1.2(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float16-ctor@0.1.2':
+  '@stdlib/number-float16-ctor@0.1.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/assert-has-to-primitive-symbol-support': 0.1.1
       '@stdlib/assert-is-number': 0.2.3
       '@stdlib/error-tools-fmtprodmsg': 0.2.3
-      '@stdlib/number-float64-base-to-float16': 0.1.2
+      '@stdlib/number-float64-base-to-float16': 0.1.2(supports-color@7.2.0)
       '@stdlib/string-format': 0.2.3
       '@stdlib/symbol-to-primitive': 0.1.2
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
@@ -5081,16 +5084,16 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float32-base-exponent@0.2.4':
+  '@stdlib/number-float32-base-exponent@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float32-exponent-bias': 0.2.3
       '@stdlib/constants-float32-exponent-mask': 0.2.3
-      '@stdlib/number-float32-base-to-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float32-base-to-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float32-base-to-float16@0.1.1':
+  '@stdlib/number-float32-base-to-float16@0.1.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float16-eps': 0.2.3
       '@stdlib/constants-float16-max': 0.2.3
@@ -5101,106 +5104,106 @@ snapshots:
       '@stdlib/constants-float32-pinf': 0.2.3
       '@stdlib/constants-float32-sign-mask': 0.2.3
       '@stdlib/constants-float32-significand-mask': 0.2.4
-      '@stdlib/math-base-assert-is-finitef': 0.2.3
-      '@stdlib/math-base-assert-is-nanf': 0.2.3
-      '@stdlib/math-base-special-absf': 0.2.3
-      '@stdlib/number-float16-ctor': 0.1.2
-      '@stdlib/number-float32-base-exponent': 0.2.4
+      '@stdlib/math-base-assert-is-finitef': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nanf': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-absf': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float16-ctor': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float32-base-exponent': 0.2.4(supports-color@7.2.0)
       '@stdlib/number-float64-base-to-float32': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float32-base-to-word@0.2.3':
+  '@stdlib/number-float32-base-to-word@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float32': 0.2.3
       '@stdlib/array-uint32': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-exponent@0.2.3':
+  '@stdlib/number-float64-base-exponent@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-exponent-bias': 0.2.3
       '@stdlib/constants-float64-high-word-exponent-mask': 0.2.3
-      '@stdlib/number-float64-base-get-high-word': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-get-high-word': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-from-words@0.2.3':
+  '@stdlib/number-float64-base-from-words@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
       '@stdlib/assert-is-little-endian': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-get-high-word@0.2.3':
+  '@stdlib/number-float64-base-get-high-word@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
       '@stdlib/assert-is-little-endian': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-get-low-word@0.2.3':
+  '@stdlib/number-float64-base-get-low-word@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
       '@stdlib/assert-is-little-endian': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-normalize@0.2.4':
+  '@stdlib/number-float64-base-normalize@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-smallest-normal': 0.2.3
-      '@stdlib/math-base-assert-is-infinite': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
+      '@stdlib/math-base-assert-is-infinite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-set-high-word@0.2.3':
+  '@stdlib/number-float64-base-set-high-word@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
       '@stdlib/assert-is-little-endian': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-set-low-word@0.2.3':
+  '@stdlib/number-float64-base-set-low-word@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
       '@stdlib/assert-is-little-endian': 0.2.3
-      '@stdlib/number-float64-base-to-words': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/number-float64-base-to-words': 0.2.3(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/number-float64-base-to-float16@0.1.2':
+  '@stdlib/number-float64-base-to-float16@0.1.2(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float16-eps': 0.2.3
       '@stdlib/constants-float16-max': 0.2.3
       '@stdlib/constants-float16-smallest-normal': 0.2.3
       '@stdlib/constants-float64-eps': 0.2.3
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-finite': 0.2.3
-      '@stdlib/math-base-special-abs': 0.2.3
-      '@stdlib/number-float16-ctor': 0.1.2
-      '@stdlib/number-float32-base-to-float16': 0.1.1
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/math-base-assert-is-finite': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-abs': 0.2.3(supports-color@7.2.0)
+      '@stdlib/number-float16-ctor': 0.1.2(supports-color@7.2.0)
+      '@stdlib/number-float32-base-to-float16': 0.1.1(supports-color@7.2.0)
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -5208,7 +5211,7 @@ snapshots:
     dependencies:
       '@stdlib/array-float32': 0.2.3
 
-  '@stdlib/number-float64-base-to-words@0.2.3':
+  '@stdlib/number-float64-base-to-words@0.2.3(supports-color@7.2.0)':
     dependencies:
       '@stdlib/array-float64': 0.2.3
       '@stdlib/array-uint32': 0.2.3
@@ -5216,7 +5219,7 @@ snapshots:
       '@stdlib/os-byte-order': 0.2.3
       '@stdlib/os-float-word-order': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -5243,93 +5246,93 @@ snapshots:
     dependencies:
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
 
-  '@stdlib/stats-base-dists-degenerate-quantile@0.3.1':
+  '@stdlib/stats-base-dists-degenerate-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-exponential-quantile@0.3.1':
+  '@stdlib/stats-base-dists-exponential-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-pinf': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-binary': 0.3.3
-      '@stdlib/math-base-special-ln': 0.2.5
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-binary': 0.3.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-lognormal-quantile@0.2.3':
+  '@stdlib/stats-base-dists-lognormal-quantile@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-exp': 0.2.5
-      '@stdlib/stats-base-dists-normal-quantile': 0.3.1
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-exp': 0.2.5(supports-color@7.2.0)
+      '@stdlib/stats-base-dists-normal-quantile': 0.3.1(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-normal-quantile@0.3.1':
+  '@stdlib/stats-base-dists-normal-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
       '@stdlib/constants-float64-sqrt-two': 0.2.3
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-ternary': 0.3.2
-      '@stdlib/math-base-special-erfinv': 0.3.1
-      '@stdlib/math-base-special-sqrt': 0.2.3
-      '@stdlib/stats-base-dists-degenerate-quantile': 0.3.1
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-ternary': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-erfinv': 0.3.1(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
+      '@stdlib/stats-base-dists-degenerate-quantile': 0.3.1(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-t-quantile@0.2.3':
+  '@stdlib/stats-base-dists-t-quantile@0.2.3(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-special-kernel-betaincinv': 0.2.3
-      '@stdlib/math-base-special-signum': 0.2.3
-      '@stdlib/math-base-special-sqrt': 0.2.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-kernel-betaincinv': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-signum': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-triangular-quantile@0.3.1':
+  '@stdlib/stats-base-dists-triangular-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-quaternary': 0.2.4
-      '@stdlib/math-base-special-sqrt': 0.2.3
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-quaternary': 0.2.4(supports-color@7.2.0)
+      '@stdlib/math-base-special-sqrt': 0.2.3(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-uniform-quantile@0.3.1':
+  '@stdlib/stats-base-dists-uniform-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-ternary': 0.3.2
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-ternary': 0.3.2(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@stdlib/stats-base-dists-weibull-quantile@0.3.1':
+  '@stdlib/stats-base-dists-weibull-quantile@0.3.1(supports-color@7.2.0)':
     dependencies:
-      '@stdlib/math-base-assert-is-nan': 0.2.3
-      '@stdlib/math-base-napi-ternary': 0.3.2
-      '@stdlib/math-base-special-ln': 0.2.5
-      '@stdlib/math-base-special-pow': 0.3.1
+      '@stdlib/math-base-assert-is-nan': 0.2.3(supports-color@7.2.0)
+      '@stdlib/math-base-napi-ternary': 0.3.2(supports-color@7.2.0)
+      '@stdlib/math-base-special-ln': 0.2.5(supports-color@7.2.0)
+      '@stdlib/math-base-special-pow': 0.3.1(supports-color@7.2.0)
       '@stdlib/utils-constant-function': 0.2.3
       '@stdlib/utils-define-nonenumerable-read-only-property': 0.2.3
-      '@stdlib/utils-library-manifest': 0.2.4
+      '@stdlib/utils-library-manifest': 0.2.4(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -5416,11 +5419,11 @@ snapshots:
       '@stdlib/error-tools-fmtprodmsg': 0.2.3
       '@stdlib/string-format': 0.2.3
 
-  '@stdlib/utils-library-manifest@0.2.4':
+  '@stdlib/utils-library-manifest@0.2.4(supports-color@7.2.0)':
     dependencies:
       '@stdlib/fs-resolve-parent-path': 0.2.3
       '@stdlib/utils-convert-path': 0.2.3
-      debug: 2.6.9
+      debug: 2.6.9(supports-color@7.2.0)
       resolve: 1.22.14
     transitivePeerDependencies:
       - supports-color
@@ -5858,13 +5861,11 @@ snapshots:
 
   dateformat@3.0.3: {}
 
-  debug@2.6.9:
+  debug@2.6.9(supports-color@7.2.0):
     dependencies:
       ms: 2.0.0
-
-  debug@4.4.3:
-    dependencies:
-      ms: 2.1.3
+    optionalDependencies:
+      supports-color: 7.2.0
 
   debug@4.4.3(supports-color@7.2.0):
     dependencies:
@@ -6025,24 +6026,10 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
-  http-proxy-agent@7.0.2:
-    dependencies:
-      agent-base: 7.1.4
-      debug: 4.4.3
-    transitivePeerDependencies:
-      - supports-color
-
   http-proxy-agent@7.0.2(supports-color@7.2.0):
     dependencies:
       agent-base: 7.1.4
       debug: 4.4.3(supports-color@7.2.0)
-    transitivePeerDependencies:
-      - supports-color
-
-  https-proxy-agent@7.0.6:
-    dependencies:
-      agent-base: 7.1.4
-      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -6104,33 +6091,6 @@ snapshots:
   js-tokens@4.0.0: {}
 
   jsbn@0.1.1: {}
-
-  jsdom@28.1.0:
-    dependencies:
-      '@acemir/cssom': 0.9.33
-      '@asamuzakjp/dom-selector': 6.8.1
-      '@bramus/specificity': 2.4.5
-      '@exodus/bytes': 1.16.0
-      cssstyle: 6.2.0
-      data-urls: 7.0.0
-      decimal.js: 10.6.0
-      html-encoding-sniffer: 6.0.0
-      http-proxy-agent: 7.0.2
-      https-proxy-agent: 7.0.6
-      is-potential-custom-element-name: 1.0.1
-      parse5: 8.1.1
-      saxes: 6.0.0
-      symbol-tree: 3.2.4
-      tough-cookie: 6.1.0
-      undici: 7.30.3
-      w3c-xmlserializer: 5.0.0
-      webidl-conversions: 8.0.1
-      whatwg-mimetype: 5.0.0
-      whatwg-url: 16.0.1
-      xml-name-validator: 5.0.0
-    transitivePeerDependencies:
-      - '@noble/hashes'
-      - supports-color
 
   jsdom@28.1.0(supports-color@7.2.0):
     dependencies:
@@ -7500,34 +7460,6 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.4
       jsdom: 28.1.0(supports-color@7.2.0)
-    transitivePeerDependencies:
-      - msw
-
-  vitest@4.1.12(@types/node@24.19.4)(jsdom@28.1.0)(vite@8.4.1(@types/node@24.19.4)):
-    dependencies:
-      '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.4.1(@types/node@24.19.4))
-      '@vitest/pretty-format': 4.1.12
-      '@vitest/runner': 4.1.12
-      '@vitest/snapshot': 4.1.12
-      '@vitest/spy': 4.1.12
-      '@vitest/utils': 4.1.12
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 0.30.21
-      obug: 2.2.1
-      pathe: 2.0.3
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 2.9.0
-      tinyexec: 1.4.0
-      tinyglobby: 0.2.17
-      tinyrainbow: 3.2.0
-      vite: 8.4.1(@types/node@24.19.4)
-      why-is-node-running: 2.3.0
-    optionalDependencies:
-      '@types/node': 24.19.4
-      jsdom: 28.1.0
     transitivePeerDependencies:
       - msw
 
