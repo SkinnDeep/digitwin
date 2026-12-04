@@ -8,6 +8,7 @@
     "./node": "./dist/node.js"
   },
   "scripts": {
+    "bridge": "node dist/bridgeCli.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json"

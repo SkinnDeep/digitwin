@@ -33,6 +33,7 @@ declare module 'jsmodbus' {
         input?: Buffer;
       },
     );
+    on(event: 'postWriteSingleCoil', listener: () => void): this;
   }
 
   const jsmodbus: {

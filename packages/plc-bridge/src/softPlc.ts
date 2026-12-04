@@ -111,7 +111,7 @@ function tokenize(source: string): Token[] {
 
     if (/[A-Za-z_]/.test(ch)) {
       const start = i;
-      while (i < source.length && /[A-Za-z0-9_]/.test(source[i])) i++;
+      while (i < source.length && /[A-Za-z0-9_.]/.test(source[i])) i++;
       const word = source.slice(start, i);
       const upper = word.toUpperCase();
       if (upper === 'TRUE' || upper === 'FALSE') {

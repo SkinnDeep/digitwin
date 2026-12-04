@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 
 test('6-station workcell runs 8-hour shift at fast-forward in <2s and exports valid CSV', async ({ page }) => {
   await page.goto('./');
@@ -13,4 +15,22 @@ test('6-station workcell runs 8-hour shift at fast-forward in <2s and exports va
     page.getByRole('button', { name: /export csv/i }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
+});
+
+test('loads the STEP worker WASM from the built site', async ({ page }) => {
+  const require = createRequire(import.meta.url);
+  const fixture = resolve(require.resolve('occt-import-js/package.json'), '../test/testfiles/simple-basic-cube/cube.stp');
+  await page.goto('./');
+  await page.getByLabel('STEP Upload').setInputFiles(fixture);
+  await expect(page.getByRole('status').filter({ hasText: /Loaded \d+ validated mesh/ })).toBeVisible();
+});
+
+test('scans the showcase Soft-PLC binding and displays the command value', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('tab', { name: 'PLC / I/O' }).click();
+  await page.getByRole('button', { name: 'Connect Driver' }).click();
+  const runCommand = page.getByRole('row').filter({ hasText: 'ConvInfeed.RunCmd' });
+  await expect(runCommand.getByRole('cell', { name: 'true', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(runCommand.getByRole('cell', { name: '—', exact: true })).toBeVisible();
 });

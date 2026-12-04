@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SimWorkerClient } from '@digitwin/des-core';
+import { defaultPlcValue, type PlcValue, type TagTable } from '@digitwin/plc-bridge';
 import { loadStepFileInWorker } from './cad/stepLoader.js';
-import { StepImportError } from './cad/stepValidation.js';
+import { StepImportError, type TessellatedMeshPayload } from './cad/stepValidation.js';
 import { DashboardPanel } from './dashboard/DashboardPanel.js';
 import { ExperimentDrawer } from './dashboard/ExperimentDrawer.js';
 import { ProcessFlowCanvas } from './flow/ProcessFlowCanvas.js';
@@ -27,9 +28,49 @@ export const App: React.FC = () => {
   const [railTab, setRailTab] = useState<'kpis' | 'experiment' | 'plc' | 'vision'>('kpis');
   const [error, setError] = useState<string | null>(null);
   const [cadNotice, setCadNotice] = useState<string | null>(null);
+  const [cadMeshes, setCadMeshes] = useState<TessellatedMeshPayload[]>([]);
+  const [cadRevision, setCadRevision] = useState(0);
 
   const workerRef = useRef<Worker | null>(null);
   const clientRef = useRef<SimWorkerClient | null>(null);
+  const [plcConnection, setPlcConnection] = useState<{ table: TagTable; release?: () => Promise<void> } | null>(null);
+  const [tagValues, setTagValues] = useState<Record<string, PlcValue>>({});
+  const tagTableRef = useRef<TagTable | null>(null);
+
+  useEffect(() => {
+    const tagTable = plcConnection?.table ?? null;
+    tagTableRef.current = tagTable;
+    if (!tagTable) {
+      setTagValues({});
+      return;
+    }
+    let disposed = false;
+    const scan = async () => {
+      await tagTable.tickScanCycle();
+      if (disposed) return;
+      for (const binding of tagTable.getBindings()) {
+        if (binding.direction !== 'output') continue;
+        const { nodeId, property } = binding.simTarget;
+        const value = tagTable.readTag(nodeId, property);
+        if (value !== undefined) clientRef.current?.send({ type: 'SET_TAG', nodeId, property, value });
+      }
+    };
+    void scan();
+    const timer = window.setInterval(() => void scan(), 20);
+    const monitor = window.setInterval(() => setTagValues(tagTable.getSnapshot()), 100);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.clearInterval(monitor);
+      tagTableRef.current = null;
+      for (const binding of tagTable.getBindings()) {
+        if (binding.direction === 'output') {
+          clientRef.current?.send({ type: 'SET_TAG', ...binding.simTarget, value: defaultPlcValue(binding.dataType) });
+        }
+      }
+      void tagTable.disconnect().catch(() => undefined).then(plcConnection?.release).catch(() => undefined);
+    };
+  }, [plcConnection]);
 
   useEffect(() => {
     setError(null);
@@ -50,6 +91,11 @@ export const App: React.FC = () => {
           break;
         case 'KPI_SNAPSHOT':
           useStudioStore.getState().applyKpiSnapshot(message.snapshot);
+          break;
+        case 'TAG_OUTPUTS':
+          for (const { nodeId, property, value } of message.writes) {
+            tagTableRef.current?.writeTag(nodeId, property, value);
+          }
           break;
         case 'ERROR':
           setError(message.message);
@@ -122,6 +168,21 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const handleImportJson = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    try {
+      useStudioStore.getState().importJson(await file.text());
+      setPlcConnection(null);
+      setCadMeshes([]);
+      setCadNotice(null);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleStepUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -131,6 +192,9 @@ export const App: React.FC = () => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const meshes = await loadStepFileInWorker(bytes);
+      setCadMeshes(meshes);
+      setCadRevision(revision => revision + 1);
+      setActiveTab('3d');
       setCadNotice(`Loaded ${meshes.length} validated mesh(es) from ${file.name}.`);
     } catch (err) {
       setCadNotice(null);
@@ -180,7 +244,7 @@ export const App: React.FC = () => {
             <span>STEP Upload</span>
             <input
               type="file"
-              accept=".step,.stp,.iges,.igs"
+              accept=".step,.stp"
               className="dt-sr-only"
               onChange={handleStepUpload}
             />
@@ -188,6 +252,10 @@ export const App: React.FC = () => {
           <button type="button" className="dt-btn" onClick={handleExportJson}>
             Export JSON
           </button>
+          <label className="dt-file-label">
+            <span>Import JSON</span>
+            <input type="file" accept=".json" className="dt-sr-only" onChange={handleImportJson} />
+          </label>
         </div>
       </header>
 
@@ -225,7 +293,7 @@ export const App: React.FC = () => {
             </button>
           </div>
           <div className="dt-stage-body">
-            {activeTab === '3d' ? <Viewport3D poseStore={poseBufferStore} /> : <ProcessFlowCanvas />}
+            {activeTab === '3d' ? <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} /> : <ProcessFlowCanvas />}
           </div>
         </section>
 
@@ -272,11 +340,13 @@ export const App: React.FC = () => {
             <DashboardPanel />
           ) : railTab === 'experiment' ? (
             <ExperimentDrawer />
-          ) : railTab === 'plc' ? (
-            <PlcTagDrawer onApplyTagTable={() => {}} />
-          ) : (
+          ) : railTab === 'vision' ? (
             <VisionAiDrawer />
-          )}
+          ) : null}
+          <div hidden={railTab !== 'plc'}>
+            <PlcTagDrawer connected={plcConnection !== null} values={tagValues}
+              onApplyTagTable={(table, release) => setPlcConnection(table ? { table, release } : null)} />
+          </div>
         </aside>
       </main>
     </div>

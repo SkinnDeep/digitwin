@@ -56,6 +56,31 @@ describe('OPC-UA & Modbus TCP < 25ms loopback + WS security', () => {
     await server.shutdown();
   }, 20_000);
 
+  it('writes the Modbus TCP photoeye and reads the resulting run command within 25 ms', async () => {
+    const tcpServer = net.createServer();
+    const coils = Buffer.from([2]);
+    const controller = new jsmodbus.server.TCP(tcpServer, { coils });
+    controller.on('postWriteSingleCoil', () => {
+      coils[0] = (coils[0] & 1) ? 1 : 2;
+    });
+    await new Promise<void>(resolve => tcpServer.listen(0, '127.0.0.1', resolve));
+    const driver = new ModbusTcpDriver({ host: '127.0.0.1', port: (tcpServer.address() as net.AddressInfo).port });
+    const bindings = [{
+      id: 'run', direction: 'output', dataType: 'bool', address: '2',
+      simTarget: { nodeId: 'c1', property: 'runCmd' },
+    }] as const;
+    try {
+      await driver.connect();
+      expect((await driver.exchange({ '1': false }, [...bindings])).run).toBe(true);
+      const start = performance.now();
+      expect((await driver.exchange({ '1': true }, [...bindings])).run).toBe(false);
+      expect(performance.now() - start).toBeLessThan(25);
+      expect((await driver.exchange({ '1': false }, [...bindings])).run).toBe(true);
+    } finally {
+      await driver.disconnect();
+      await new Promise<void>(resolve => tcpServer.close(() => resolve()));
+    }
+  });
   it('rejects WS bridge connections missing auth token and binds strictly to 127.0.0.1', async () => {
     const tcpServer = net.createServer();
     new jsmodbus.server.TCP(tcpServer, { holding: Buffer.alloc(16), coils: Buffer.alloc(8) });
@@ -76,8 +101,10 @@ describe('OPC-UA & Modbus TCP < 25ms loopback + WS security', () => {
       { id: 'reg0', direction: 'output', dataType: 'int16', simTarget: { nodeId: 'c1', property: 'spd' }, address: '40001' },
     ]);
     expect(out.reg0).toBe(0);
-    await goodClient.disconnect();
     await bridge.stop();
+    await expect.poll(() => goodClient.isConnected()).toBe(false);
+    await expect(goodClient.exchange({}, [])).rejects.toThrow('not connected');
+    await goodClient.disconnect();
     tcpServer.close();
   });
 });

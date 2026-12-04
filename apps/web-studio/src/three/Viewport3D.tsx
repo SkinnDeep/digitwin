@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, type FC } from 'react';
 import { Canvas, createPortal, useThree } from '@react-three/fiber';
 import { Bounds, Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import type { Pose3D, SimNode } from '@digitwin/des-core';
-import type { Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Color, type Mesh } from 'three';
+import type { TessellatedMeshPayload } from '../cad/stepValidation.js';
 import type { PoseBufferStore } from '../state/poseBufferStore.js';
 import { useStudioStore } from '../state/studioStore.js';
 import { buildProceduralNodeGeometry, buildRobotArmGeometry, computeBottleneckColor } from './proceduralPrimitives.js';
@@ -51,7 +52,22 @@ function RobotArm({ pose }: { pose: Pose3D }) {
   </mesh>;
 }
 
-export const Viewport3D: FC<{ poseStore: PoseBufferStore }> = ({ poseStore }) => {
+function ImportedMesh({ data }: { data: TessellatedMeshPayload }) {
+  const geometry = useMemo(() => {
+    const result = new BufferGeometry();
+    result.setAttribute('position', new BufferAttribute(data.positions, 3));
+    if (data.indices) result.setIndex(new BufferAttribute(data.indices, 1));
+    if (data.normals) result.setAttribute('normal', new BufferAttribute(data.normals, 3));
+    else result.computeVertexNormals();
+    return result;
+  }, [data]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry}>
+    <meshStandardMaterial color={data.color ? new Color(...data.color) : '#7598a0'} roughness={0.55} />
+  </mesh>;
+}
+
+export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: TessellatedMeshPayload[]; cadRevision?: number }> = ({ poseStore, cadMeshes, cadRevision = 0 }) => {
   const document = useStudioStore(state => state.document);
   const loadRevision = useStudioStore(state => state.documentLoadRevision);
   const isRunning = useStudioStore(state => state.playState === 'running');
@@ -64,11 +80,12 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore }> = ({ poseStore }) =>
     <Grid position={[0, -0.88, 0]} infiniteGrid cellSize={0.5} sectionSize={2}
       cellColor="#b6c5c9" sectionColor="#96abb1" fadeDistance={65} />
     <OrbitControls makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.48} />
-    <Bounds key={loadRevision} fit clip observe margin={1.12}>
+    <Bounds key={`${loadRevision}:${cadRevision}`} fit clip observe margin={1.12}>
       <group>
         {document.nodes.map(node => <Station key={node.id} node={node} />)}
         {document.resources.map(resource =>
           resource.pose && /robot|arm/i.test(resource.name) && <RobotArm key={resource.id} pose={resource.pose} />)}
+        {cadMeshes?.map((data, index) => <ImportedMesh key={index} data={data} />)}
       </group>
     </Bounds>
     <WorkpieceInstances poseStore={poseStore} />

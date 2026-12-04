@@ -12,9 +12,15 @@ import { coercePlcValue, type PlcDriver, type PlcValue } from './tagTable.js';
 export interface OpcUaDriverOptions {
   endpointUrl: string;
   inputAddresses?: Record<string, string>;
+  inputBindings?: readonly PlcTagBinding[];
 }
 
-function variantForValue(value: PlcValue): Variant {
+const dataTypes = { bool: DataType.Boolean, int16: DataType.Int16, int32: DataType.Int32, float32: DataType.Float };
+
+function variantForValue(value: PlcValue, declaredType?: PlcTagBinding['dataType']): Variant {
+  if (declaredType) {
+    return new Variant({ dataType: dataTypes[declaredType], value: coercePlcValue(declaredType, value) });
+  }
   if (typeof value === 'boolean') {
     return new Variant({ dataType: DataType.Boolean, value });
   }
@@ -68,16 +74,21 @@ export class OpcUaDriver implements PlcDriver {
 
     const writeNodes: WriteValueOptions[] = [];
     for (const [key, value] of Object.entries(inputs)) {
-      const nodeId = this.options.inputAddresses?.[key] ?? key;
+      const binding = this.options.inputBindings?.find(item => item.direction === 'input' && item.id === key);
+      const nodeId = binding?.address ?? this.options.inputAddresses?.[key] ?? key;
       writeNodes.push({
         nodeId,
         attributeId: AttributeIds.Value,
-        value: { value: variantForValue(value) },
+        value: { value: variantForValue(value, binding?.dataType) },
       });
     }
 
     if (writeNodes.length > 0) {
-      await session.write(writeNodes);
+      const results = await session.write(writeNodes);
+      const badIndex = results.findIndex(status => !status.isGood());
+      if (badIndex >= 0) {
+        throw new Error(`OPC-UA write failed for ${writeNodes[badIndex].nodeId}: ${results[badIndex].toString()}`);
+      }
     }
 
     const outputs: Record<string, PlcValue> = {};

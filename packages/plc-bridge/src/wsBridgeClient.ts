@@ -8,6 +8,7 @@ export interface WsBridgeClientOptions {
 }
 
 interface SocketLike {
+  readonly readyState: number;
   send(data: string): void;
   close(): void;
   addEventListener(event: string, listener: (ev: { data?: unknown }) => void): void;
@@ -54,7 +55,7 @@ export class WsBridgeClientDriver implements PlcDriver {
   constructor(private readonly options: WsBridgeClientOptions) {}
 
   async connect(): Promise<void> {
-    if (this.socket) return;
+    if (this.isConnected()) return;
     const socket = await openSocket(this.options.url, this.options.token);
     this.socket = socket;
     try {
@@ -79,7 +80,7 @@ export class WsBridgeClientDriver implements PlcDriver {
   }
 
   isConnected(): boolean {
-    return this.socket !== null;
+    return this.socket?.readyState === 1;
   }
 
   async exchange(
@@ -97,14 +98,21 @@ export class WsBridgeClientDriver implements PlcDriver {
 
   private request(payload: BridgeRpcRequest): Promise<{ ok: true; outputs?: Record<string, PlcValue> }> {
     const socket = this.socket;
-    if (!socket) {
+    if (!socket || socket.readyState !== 1) {
       return Promise.reject(new Error('WsBridgeClientDriver is not connected'));
     }
 
     return new Promise((resolve, reject) => {
       const onMessage = (event: { data?: unknown }) => {
         const text = typeof event.data === 'string' ? event.data : String(event.data ?? '');
-        const parsed = JSON.parse(text) as BridgeRpcResponse;
+        let parsed: BridgeRpcResponse;
+        try {
+          parsed = JSON.parse(text) as BridgeRpcResponse;
+        } catch {
+          cleanup();
+          reject(new Error('Invalid WebSocket bridge response'));
+          return;
+        }
         if (parsed.id !== payload.id) return;
         cleanup();
         if (parsed.ok) resolve(parsed);
@@ -115,13 +123,24 @@ export class WsBridgeClientDriver implements PlcDriver {
         reject(new Error('WebSocket bridge closed unexpectedly'));
       };
       const cleanup = () => {
+        clearTimeout(timeout);
         socket.removeEventListener('message', onMessage);
         socket.removeEventListener('close', onClose);
       };
+      const timeout = setTimeout(() => {
+        cleanup();
+        socket.close();
+        reject(new Error('WebSocket bridge request timed out'));
+      }, 2000);
 
       socket.addEventListener('message', onMessage);
       socket.addEventListener('close', onClose);
-      socket.send(JSON.stringify(payload));
+      try {
+        socket.send(JSON.stringify(payload));
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
   }
 }

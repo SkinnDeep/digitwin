@@ -120,4 +120,9 @@ export class TagTable implements TagBusHook {
       }
     }
   }
+
+  async disconnect(): Promise<void> {
+    await this.driver.disconnect();
+    this.handleDisconnect();
+  }
 }

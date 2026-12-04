@@ -37,4 +37,12 @@ export class TauriNativeBridge {
   bridgeStatus(): Promise<BridgeStatus> {
     return this.requireInvoke()<BridgeStatus>('bridge_status');
   }
+
+  startBridge(protocol: string, endpoint: string, token: string, port: number, modelJson: string): Promise<void> {
+    return this.requireInvoke()<void>('start_bridge', { protocol, endpoint, token, port, modelJson });
+  }
+
+  stopBridge(): Promise<void> {
+    return this.requireInvoke()<void>('stop_bridge');
+  }
 }

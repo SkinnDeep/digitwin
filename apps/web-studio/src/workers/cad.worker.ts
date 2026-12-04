@@ -1,4 +1,5 @@
 import occtimportjs, { type OcctModule } from 'occt-import-js';
+import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url';
 import {
   StepImportError,
   validateTessellatedMeshes,
@@ -19,7 +20,7 @@ let occtPromise: Promise<OcctModule> | null = null;
 
 function getOcct(): Promise<OcctModule> {
   if (!occtPromise) {
-    occtPromise = occtimportjs();
+    occtPromise = occtimportjs({ locateFile: () => wasmUrl });
   }
   return occtPromise;
 }

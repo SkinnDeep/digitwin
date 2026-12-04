@@ -7,18 +7,22 @@ import {
   WebSerialModbusRtuDriver,
   WsBridgeClientDriver,
   type PlcDriver,
+  type PlcValue,
 } from '@digitwin/plc-bridge';
 import { useStudioStore } from '../state/studioStore.js';
+import { isTauriRuntime, TauriNativeBridge } from './tauriBridge.js';
 
 export type PlcDriverMode = 'soft-plc' | 'web-serial' | 'ws-bridge' | 'tauri-native';
 
 export interface PlcTagDrawerProps {
-  onApplyTagTable: (table: TagTable) => void;
+  connected?: boolean;
+  values?: Readonly<Record<string, PlcValue>>;
+  onApplyTagTable: (table: TagTable | null, release?: () => Promise<void>) => void;
 }
 
-const DEFAULT_SOFT_PLC = `// Conveyor interlock & jam detection\nrunCmd := NOT photoeyeExit;\n`;
+const DEFAULT_SOFT_PLC = `// Enable the infeed conveyor\nConvInfeed.RunCmd := TRUE;\n`;
 
-export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) => {
+export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ connected = false, values, onApplyTagTable }) => {
   const plcTags = useStudioStore((state) => state.document.plcTags);
   const editDocument = useStudioStore((state) => state.editDocument);
 
@@ -26,12 +30,17 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
   const [softPlcScript, setSoftPlcScript] = useState(DEFAULT_SOFT_PLC);
   const [wsUrl, setWsUrl] = useState('ws://127.0.0.1:4840');
   const [wsToken, setWsToken] = useState('');
+  const [nativeProtocol, setNativeProtocol] = useState('opcua');
+  const [nativeEndpoint, setNativeEndpoint] = useState('');
+  const [busy, setBusy] = useState(false);
   const [rsLogixText, setRsLogixText] = useState('');
   const [status, setStatus] = useState<string>('Disconnected');
   const [error, setError] = useState<string | null>(null);
 
   const handleConnect = async () => {
     setError(null);
+    setBusy(true);
+    let startedNative: TauriNativeBridge | undefined;
     try {
       let driver: PlcDriver;
       if (driverMode === 'soft-plc') {
@@ -39,16 +48,36 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
       } else if (driverMode === 'web-serial') {
         driver = new WebSerialModbusRtuDriver({ unitId: 1 });
       } else {
+        if (driverMode === 'tauri-native') {
+          const url = new URL(wsUrl);
+          if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || !url.port) {
+            throw new Error('Enter a loopback bridge URL with an explicit port.');
+          }
+          const nativeBridge = new TauriNativeBridge();
+          await nativeBridge.startBridge(nativeProtocol, nativeEndpoint.trim(), wsToken, Number(url.port),
+            useStudioStore.getState().exportJson());
+          startedNative = nativeBridge;
+        }
         driver = new WsBridgeClientDriver({ url: wsUrl, token: wsToken });
       }
       await driver.connect();
       const table = new TagTable(plcTags, driver);
-      onApplyTagTable(table);
+      const nativeBridge = startedNative;
+      onApplyTagTable(table, nativeBridge && (() => nativeBridge.stopBridge()));
       setStatus(`Connected (${driver.name})`);
     } catch (err) {
+      await startedNative?.stopBridge().catch(() => undefined);
       setError(err instanceof Error ? err.message : String(err));
       setStatus('Disconnected');
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const handleDisconnect = () => {
+    onApplyTagTable(null);
+    setError(null);
+    setStatus('Disconnected');
   };
 
   const handleImportRsLogix = () => {
@@ -79,7 +108,7 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
     <section aria-label="PLC Tag Table and I/O Monitor" className="dt-panel dt-plc-drawer">
       <div className="dt-panel-header">
         <h2 className="dt-panel-title">PLC / I/O Bridge</h2>
-        <span className="dt-kpi-sub">{status}</span>
+        <span className="dt-kpi-sub">{!connected && status.startsWith('Connected') ? 'Disconnected' : status}</span>
       </div>
 
       <div className="dt-exp-form">
@@ -93,9 +122,24 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
             <option value="soft-plc">Soft-PLC (Browser AST)</option>
             <option value="web-serial">Web Serial Modbus RTU</option>
             <option value="ws-bridge">Local WS Bridge (OPC-UA / Modbus TCP / CIP)</option>
-            <option value="tauri-native">Tauri Native Sidecar</option>
+            {isTauriRuntime() && <option value="tauri-native">Desktop PLC Bridge</option>}
           </select>
         </label>
+
+        {driverMode === 'tauri-native' && <>
+          <label className="dt-field">
+            <span>PLC protocol</span>
+            <select value={nativeProtocol} onChange={event => setNativeProtocol(event.target.value)}>
+              <option value="opcua">OPC-UA</option>
+              <option value="modbus-tcp">Modbus TCP</option>
+              <option value="ethernet-ip">EtherNet/IP</option>
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>PLC endpoint</span>
+            <input value={nativeEndpoint} onChange={event => setNativeEndpoint(event.target.value)} />
+          </label>
+        </>}
 
         {(driverMode === 'ws-bridge' || driverMode === 'tauri-native') && (
           <>
@@ -110,9 +154,10 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
           </>
         )}
 
-        <button type="button" className="dt-btn dt-btn-primary" onClick={handleConnect}>
-          Connect Driver
+        <button type="button" className="dt-btn dt-btn-primary" disabled={busy || connected} onClick={handleConnect}>
+          {busy ? 'Connecting…' : 'Connect Driver'}
         </button>
+        {connected && <button type="button" className="dt-btn" onClick={handleDisconnect}>Disconnect</button>}
       </div>
 
       {driverMode === 'soft-plc' && (
@@ -159,6 +204,7 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
                 <th>Type</th>
                 <th>Address</th>
                 <th>Target</th>
+                <th>Value</th>
               </tr>
             </thead>
             <tbody>
@@ -169,6 +215,7 @@ export const PlcTagDrawer: React.FC<PlcTagDrawerProps> = ({ onApplyTagTable }) =
                   <td>{tag.dataType}</td>
                   <td>{tag.address}</td>
                   <td>{`${tag.simTarget.nodeId}.${tag.simTarget.property}`}</td>
+                  <td>{values && Object.hasOwn(values, tag.id) ? String(values[tag.id]) : '—'}</td>
                 </tr>
               ))}
             </tbody>

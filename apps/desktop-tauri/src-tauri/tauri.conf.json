@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm --filter @digitwin/web-studio dev",
     "devUrl": "http://localhost:5173/digitwin/",
-    "beforeBuildCommand": "pnpm --filter @digitwin/web-studio build",
+    "beforeBuildCommand": "corepack pnpm --filter @digitwin/web-studio build --mode desktop",
     "frontendDist": "../../web-studio/dist"
   },
   "app": {

@@ -8,11 +8,12 @@ export interface ModbusTcpDriverOptions {
   port: number;
   unitId?: number;
   timeoutMs?: number;
+  inputBindings?: readonly PlcTagBinding[];
 }
 
-function parseModbusOffset(binding: PlcTagBinding): { registerType: 'coil' | 'holding'; offset: number } {
-  const numeric = Number.parseInt(binding.address, 10);
-  if (Number.isNaN(numeric) || numeric < 0) {
+function parseModbusOffset(binding: Pick<PlcTagBinding, 'id' | 'address' | 'dataType' | 'protocolMeta'>): { registerType: 'coil' | 'holding'; offset: number } {
+  const numeric = Number(binding.address);
+  if (!/^\d+$/.test(binding.address) || !Number.isSafeInteger(numeric) || numeric > 65535) {
     throw new Error(`Invalid Modbus TCP address '${binding.address}' for tag '${binding.id}'`);
   }
   const metaType = binding.protocolMeta?.registerType;
@@ -83,7 +84,23 @@ export class ModbusTcpDriver implements PlcDriver {
       throw new Error('ModbusTcpDriver is not connected');
     }
 
-    void inputs;
+    for (const [id, value] of Object.entries(inputs)) {
+      const binding = this.options.inputBindings?.find(item => item.direction === 'input' && item.id === id) ??
+        { id, address: id, dataType: typeof value === 'boolean' ? 'bool' as const : 'int16' as const };
+      const { registerType, offset } = parseModbusOffset(binding);
+      const raw = coercePlcValue(binding.dataType, value);
+      if (registerType === 'coil') {
+        await client.writeSingleCoil(offset, Boolean(raw));
+      } else if (binding.dataType === 'float32' || binding.dataType === 'int32') {
+        const buffer = new ArrayBuffer(4);
+        const view = new DataView(buffer);
+        if (binding.dataType === 'float32') view.setFloat32(0, Number(raw), false);
+        else view.setInt32(0, Number(raw), false);
+        await client.writeMultipleRegisters(offset, [view.getUint16(0, false), view.getUint16(2, false)]);
+      } else {
+        await client.writeSingleRegister(offset, Number(raw) & 0xffff);
+      }
+    }
     const outputs: Record<string, PlcValue> = {};
     for (const binding of outputBindings) {
       const { registerType, offset } = parseModbusOffset(binding);
