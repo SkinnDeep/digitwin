@@ -1,5 +1,6 @@
 import { sampleDistribution, type DistributionSpec } from './distributions.js';
 import { EventQueue, SimClock } from './heap.js';
+import { ReliabilityController } from './reliability.js';
 import { SeededRng } from './rng.js';
 import type { KpiSnapshot, SimModelDocument, SimNode, StationState } from './schema.js';
 import { StationStatsTracker } from './stats.js';
@@ -30,6 +31,12 @@ interface StationRuntime {
   blockedOutbound?: EntityRuntime;
   active?: EntityRuntime;
   generated: number;
+  outlets: Array<{ id: string; target: StationRuntime; weight: number }>;
+  reliability?: ReliabilityController;
+  work?: { state: StationState; remaining: number; due?: number; generation: number; finish: () => void };
+  belt?: { items: Array<{ entity: EntityRuntime; distance: number }>; updated: number; running: boolean; generation: number; entryEye: boolean; exitEye: boolean };
+  pockets?: Map<number, EntityRuntime>;
+  indexing?: boolean;
 }
 
 interface ResourceRequest {
@@ -74,6 +81,7 @@ export class SimEngine {
   private readonly events = new EventQueue();
   private readonly clock = new SimClock();
   private readonly stations = new Map<string, StationRuntime>();
+  private readonly conveyors: StationRuntime[] = [];
   private readonly pools = new Map<string, ResourcePool>();
   private readonly activeEntities = new Map<number, EntityRuntime>();
   private readonly transfers = new Set<StationRuntime>();
@@ -101,6 +109,7 @@ export class SimEngine {
     this.events.clear();
     this.stations.clear();
     this.pools.clear();
+    this.conveyors.length = 0;
     this.activeEntities.clear();
     this.transfers.clear();
     this.nextEntityId = 1;
@@ -113,17 +122,18 @@ export class SimEngine {
     let nextStream = 0;
     for (const spec of this.doc.nodes) {
       // Deterministic queues and sinks do not consume stream IDs.
-      const stationRng = spec.kind === 'source' || spec.kind === 'processor'
+      const stationRng = !['queue', 'sink', 'conveyor'].includes(spec.kind)
         ? rng.fork(nextStream++)
         : undefined;
       this.stations.set(spec.id, {
         spec, rng: stationRng, state: 'idle',
-        waitingUpstream: new Set(), buffer: [], generated: 0,
+        waitingUpstream: new Set(), buffer: [], generated: 0, outlets: [],
       });
     }
     for (const edge of this.doc.edges) {
-      if (edge.kind !== 'material') continue;
       const from = this.stations.get(edge.from)!;
+      if (edge.kind !== 'material' && from.spec.kind !== 'logic') continue;
+      from.outlets.push({ id: edge.id, target: this.stations.get(edge.to)!, weight: edge.weight ?? 1 });
       // Ordinary stations have one outlet. Branch selection belongs to Decide.
       from.next ??= this.stations.get(edge.to)!;
     }
@@ -134,7 +144,19 @@ export class SimEngine {
       if (station.spec.kind === 'source' && station.spec.maxEntities !== 0) {
         this.schedule(station, 'arrival', 0, () => this.arrive(station));
       } else if (station.spec.kind === 'processor') {
-        this.setState(station, 'starved');
+        const { reliability, shifts } = station.spec;
+        station.reliability = new ReliabilityController(reliability, shifts,
+          distribution => this.sampleDuration(station, distribution),
+          (type, delay, action) => this.schedule(station, type, delay, action, -1),
+          () => this.updateProcessor(station));
+        this.updateProcessor(station);
+      } else if (station.spec.kind === 'conveyor') {
+        station.belt = { items: [], updated: 0, running: true, generation: 0, entryEye: false, exitEye: false };
+        this.conveyors.push(station);
+        this.tagBus?.writeTag(station.spec.id, 'photoeyeEntry', false);
+        this.tagBus?.writeTag(station.spec.id, 'photoeyeExit', false);
+      } else if (station.spec.kind === 'rotaryTable') {
+        station.pockets = new Map();
       }
     }
   }
@@ -145,17 +167,20 @@ export class SimEngine {
 
   step(): boolean {
     if (this.operationLimitError) throw this.operationLimitError;
+    this.readCommands();
     const event = this.events.peek();
     if (!event) return false;
     this.countOperation(event.timestamp, event.type, event.nodeId);
     this.events.pop();
     this.clock.advanceTo(event.timestamp);
     (event.payload as () => void)();
+    this.readCommands();
     // Process same-time transfers iteratively, including any released upstream capacity.
     for (const station of this.transfers) {
       this.countOperation(this.simTime, 'material transfer', station.spec.id);
       this.transfers.delete(station);
       this.transfer(station);
+      this.readCommands();
     }
     return true;
   }
@@ -165,6 +190,7 @@ export class SimEngine {
     if (!Number.isFinite(targetTime) || targetTime < this.simTime) {
       throw new RangeError('Simulation target must be finite and at least the current time');
     }
+    this.readCommands();
     let next = this.events.peek();
     while (next && next.timestamp <= targetTime) {
       this.step();
@@ -182,6 +208,7 @@ export class SimEngine {
   }
 
   getActiveEntities(): ReadonlyArray<EntityRuntime> {
+    for (const station of this.conveyors) this.advanceBelt(station);
     return [...this.activeEntities.values()].map((entity) => ({
       ...entity, position: [...entity.position], rotation: [...entity.rotation],
       stateCode: stateCodes[this.stations.get(entity.nodeId)!.state],
@@ -208,12 +235,12 @@ export class SimEngine {
     this.stats.setState(station.spec.id, state, this.simTime);
   }
 
-  private schedule(station: StationRuntime, type: string, delay: number, action: () => void): void {
+  private schedule(station: StationRuntime, type: string, delay: number, action: () => void, priority = 0): void {
     const timestamp = this.simTime + delay;
     if (!Number.isFinite(timestamp) || delay < 0) {
       throw new RangeError(`Invalid ${type} duration for station "${station.spec.id}"`);
     }
-    this.events.push({ timestamp, priority: 0, type, nodeId: station.spec.id, payload: action });
+    this.events.push({ timestamp, priority, type, nodeId: station.spec.id, payload: action });
   }
 
   private sampleDuration(station: StationRuntime, spec: DistributionSpec): number {
@@ -253,7 +280,15 @@ export class SimEngine {
     switch (station.spec.kind) {
       case 'sink': return true;
       case 'queue': return station.buffer.length < station.spec.capacity;
-      case 'processor': return station.active === undefined;
+      case 'processor': return !station.active && !!station.reliability?.available;
+      case 'conveyor': {
+        this.advanceBelt(station);
+        const belt = station.belt!;
+        const tail = belt.items.at(-1);
+        return belt.running && (!tail || tail.distance >= this.spacing(station) && belt.items.length < Math.ceil(station.spec.length / this.spacing(station)));
+      }
+      case 'rotaryTable': return !station.pockets!.has(0) && !station.blockedOutbound;
+      case 'combiner': case 'separator': case 'logic': return !station.active;
       default: return false;
     }
   }
@@ -265,6 +300,7 @@ export class SimEngine {
       ? station.buffer[last ? station.buffer.length - 1 : 0]
       : station.blockedOutbound;
     if (!entity) return;
+    if (station.belt && !station.belt.running) return;
     if (!next || !this.canAccept(next)) {
       this.setState(station, 'blocked');
       next?.waitingUpstream.add(station);
@@ -276,6 +312,10 @@ export class SimEngine {
       if (last) station.buffer.pop();
       else station.buffer.shift();
     } else {
+      if (station.belt) {
+        this.advanceBelt(station);
+        station.belt.items.shift();
+      }
       station.blockedOutbound = undefined;
       station.active = undefined;
     }
@@ -293,6 +333,14 @@ export class SimEngine {
     } else if (spec.kind === 'queue') {
       this.setState(station, 'idle');
       if (station.buffer.length > 0) this.transfers.add(station);
+    } else if (station.belt) {
+      this.planBelt(station);
+    } else if (station.pockets) {
+      this.indexTable(station);
+    } else if (station.buffer.length && (spec.kind === 'separator' || spec.kind === 'logic' && spec.logicType === 'Split')) {
+      this.output(station, station.buffer.shift()!);
+    } else if (spec.kind === 'processor') {
+      this.updateProcessor(station);
     } else {
       this.setState(station, 'starved');
     }
@@ -322,6 +370,15 @@ export class SimEngine {
       } else {
         this.startProcessor(station);
       }
+    } else if (station.belt) {
+      this.advanceBelt(station);
+      station.belt.items.push({entity: moved, distance: 0});
+      this.planBelt(station);
+    } else if (station.pockets) {
+      station.pockets.set(0, moved);
+      this.indexTable(station);
+    } else {
+      this.manufacture(station, moved);
     }
   }
 
@@ -330,8 +387,7 @@ export class SimEngine {
     if (spec.kind !== 'processor') return;
     if (spec.setupTime) {
       const delay = this.sampleDuration(station, spec.setupTime);
-      this.setState(station, 'setup');
-      this.schedule(station, 'setup-complete', delay, () => this.process(station));
+      this.startWork(station, 'setup', delay, () => this.process(station));
     } else {
       this.process(station);
     }
@@ -341,12 +397,214 @@ export class SimEngine {
     const { spec } = station;
     if (spec.kind !== 'processor') return;
     const delay = this.sampleDuration(station, spec.processTime);
-    this.setState(station, 'processing');
-    this.schedule(station, 'process-complete', delay, () => {
+    this.startWork(station, 'processing', delay, () => {
       station.blockedOutbound = station.active;
       this.transfers.add(station);
       const requirement = spec.requiredResource;
       if (requirement) this.pools.get(requirement.poolId)!.release(requirement.quantity);
     });
+  }
+
+  private startWork(station: StationRuntime, state: StationState, remaining: number, finish: () => void): void {
+    station.work = { state, remaining, generation: 0, finish };
+    this.updateProcessor(station);
+  }
+
+  private updateProcessor(station: StationRuntime): void {
+    if (station.spec.kind !== 'processor') return;
+    const controller = station.reliability!;
+    const work = station.work;
+    const keepWorking = controller.onShift && controller.failed &&
+      station.spec.reliability?.preemptActive === false && work?.due !== undefined;
+    if (!controller.available && !keepWorking) {
+      if (work?.due !== undefined) {
+        work.remaining = Math.max(0, work.due - this.simTime);
+        work.due = undefined;
+        work.generation++;
+      }
+      this.setState(station, 'down');
+      return;
+    }
+    if (!work) {
+      this.setState(station, station.blockedOutbound ? 'blocked' : station.active ? 'idle' : 'starved');
+      this.wakeUpstream(station);
+      return;
+    }
+    this.setState(station, work.state);
+    if (work.due !== undefined) return;
+    const generation = ++work.generation;
+    work.due = this.simTime + work.remaining;
+    this.schedule(station, work.state + '-complete', work.remaining, () => {
+      if (generation !== work.generation) return;
+      station.work = undefined;
+      work.finish();
+    });
+  }
+
+  private wakeUpstream(station: StationRuntime): void {
+    for (const waiting of station.waitingUpstream) this.transfers.add(waiting);
+  }
+
+  private output(station: StationRuntime, entity: EntityRuntime): void {
+    station.active = entity;
+    station.blockedOutbound = entity;
+    this.transfers.add(station);
+  }
+
+  private manufacture(station: StationRuntime, entity: EntityRuntime): void {
+    const spec = station.spec;
+    if (spec.kind !== 'combiner' && spec.kind !== 'separator' && spec.kind !== 'logic') return;
+    const operation = spec.kind === 'logic' ? spec.logicType : spec.kind === 'combiner' ? 'Batch' : 'Split';
+    const count = spec.kind === 'combiner' ? spec.batchSize :
+      spec.kind === 'separator' ? spec.splitCount : spec.quantity ?? 1;
+    if (operation === 'Batch') {
+      station.buffer.push(entity);
+      if (station.buffer.length < count) {
+        this.setState(station, 'starved');
+        return;
+      }
+    }
+    station.active = entity;
+    this.setState(station, 'processing');
+    const finish = () => {
+      if (operation === 'Batch') {
+        const [first, ...consumed] = station.buffer.splice(0);
+        for (const item of consumed) this.activeEntities.delete(item.entityId);
+        this.stats.updateWip(spec.id, -consumed.length);
+        this.output(station, first);
+      } else {
+        if (operation === 'Split') {
+          for (let i = 1; i < count; i++) {
+            this.countOperation(this.simTime, 'split', spec.id);
+            station.buffer.push(this.atStation({...entity, entityId: this.nextEntityId++}, station));
+          }
+          this.stats.updateWip(spec.id, count - 1);
+        }
+        this.output(station, entity);
+      }
+    };
+    if (spec.kind !== 'logic') {
+      this.schedule(station, 'process-complete', this.sampleDuration(station, spec.processTime), finish);
+      return;
+    }
+    if (operation === 'Decide') {
+      const branches = spec.branches?.length ? spec.branches.map(b => {
+        const outlet = station.outlets.find(o => o.id === b.edgeId);
+        if (!outlet) throw new Error('Invalid outgoing branch on ' + spec.id);
+        return {...outlet, weight:b.weight};
+      }) : station.outlets;
+      const total = branches.reduce((sum,b) => sum + b.weight, 0);
+      if (!(total > 0)) throw new Error('Decide requires a positive outgoing weight at ' + spec.id);
+      let choice = station.rng!.nextFloat() * total;
+      station.next = branches.find(b => (choice -= b.weight) < 0)!.target;
+    } else if (operation === 'AcquireResource' || operation === 'ReleaseResource') {
+      const pool = this.pools.get(spec.poolId ?? '');
+      if (!pool) throw new Error('Missing resource pool for ' + spec.id);
+      if (operation === 'AcquireResource') {
+        this.setState(station, 'idle');
+        pool.acquire({quantity:count, priority:0, start: finish});
+        return;
+      }
+      pool.release(count);
+    }
+    finish();
+  }
+
+  private indexTable(station: StationRuntime): void {
+    const spec = station.spec;
+    if (spec.kind !== 'rotaryTable' || station.indexing || station.blockedOutbound) return;
+    const pockets = station.pockets!;
+    if (!pockets.size) {
+      this.setState(station, 'starved');
+      return;
+    }
+    station.indexing = true;
+    this.setState(station, 'processing');
+    const cycle = this.sampleDuration(station, spec.dwellTime) + spec.indexTime;
+    this.schedule(station, 'index', cycle, () => {
+      station.indexing = false;
+      const shifted = new Map<number, EntityRuntime>();
+      for (const [pocket, item] of pockets) {
+        if (pocket + 1 === spec.stations) this.output(station, item);
+        else shifted.set(pocket + 1, item);
+      }
+      station.pockets = shifted;
+      this.wakeUpstream(station);
+      this.indexTable(station);
+    });
+  }
+
+  private spacing(station: StationRuntime): number {
+    if (station.spec.kind !== 'conveyor') throw new Error('Expected conveyor');
+    return Math.min(station.spec.length, station.spec.slotSpacing ?? 1);
+  }
+
+  private advanceBelt(station: StationRuntime): void {
+    const spec = station.spec;
+    if (spec.kind !== 'conveyor') return;
+    const belt = station.belt!;
+    const moving = belt.running && (spec.accumulating || !station.blockedOutbound);
+    const travel = moving ? (this.simTime - belt.updated) * spec.speed : 0;
+    belt.updated = this.simTime;
+    let limit = spec.length;
+    const [x,y,z] = spec.pose.position;
+    const [rx, ry, rz] = spec.pose.rotation;
+    for (const item of belt.items) {
+      item.distance = Math.max(0, Math.min(limit, item.distance + travel));
+      if (limit - item.distance < Number.EPSILON * Math.max(1, spec.length, this.simTime * spec.speed) * 4) item.distance = limit;
+      limit = item.distance - this.spacing(station);
+      const d = item.distance;
+      const position: [number,number,number] = [
+        x + d * Math.cos(ry) * Math.cos(rz),
+        y + d * (Math.cos(rx)*Math.sin(rz) + Math.sin(rx)*Math.sin(ry)*Math.cos(rz)),
+        z + d * (Math.sin(rx)*Math.sin(rz) - Math.cos(rx)*Math.sin(ry)*Math.cos(rz)),
+      ];
+      this.activeEntities.set(item.entity.entityId, {...item.entity, position});
+    }
+  }
+
+  private planBelt(station: StationRuntime): void {
+    const spec = station.spec;
+    if (spec.kind !== 'conveyor') return;
+    const belt = station.belt!;
+    const generation = ++belt.generation;
+    const head = belt.items[0];
+    const tail = belt.items.at(-1);
+    const gap = this.spacing(station);
+    const tolerance = Number.EPSILON * Math.max(1, spec.length, this.simTime * spec.speed) * 4;
+    if (tail && Math.abs(tail.distance - gap) <= tolerance) tail.distance = gap;
+    const entry = !!tail && tail.distance < gap;
+    const exit = !!head && head.distance >= spec.length;
+    if (belt.entryEye !== entry) this.tagBus?.writeTag(spec.id, 'photoeyeEntry', entry);
+    if (belt.exitEye !== exit) this.tagBus?.writeTag(spec.id, 'photoeyeExit', exit);
+    belt.entryEye = entry;
+    belt.exitEye = exit;
+    if (exit && belt.running) this.output(station, head.entity);
+    this.setState(station, !belt.running ? 'down' : exit ? 'blocked' : head ? 'processing' : 'starved');
+    if (!belt.running || !head || (exit && !spec.accumulating)) return;
+    const frontDelay = exit ? Infinity : spec.length - head.distance;
+    const room = belt.items.length < Math.ceil(spec.length / gap);
+    const entryDelay = entry && (room || !exit) ? gap - tail!.distance : Infinity;
+    const distance = Math.min(frontDelay, entryDelay);
+    if (!Number.isFinite(distance)) return;
+    this.schedule(station, 'belt-motion', distance / spec.speed, () => {
+      if (generation !== belt.generation) return;
+      this.advanceBelt(station);
+      this.wakeUpstream(station);
+      this.planBelt(station);
+    });
+  }
+
+  private readCommands(): void {
+    if (!this.tagBus) return;
+    for (const station of this.conveyors) {
+      const command = this.tagBus.readTag(station.spec.id, 'runCmd');
+      const running = command === undefined || Boolean(command);
+      if (station.belt!.running === running) continue;
+      this.advanceBelt(station);
+      station.belt!.running = running;
+      this.planBelt(station);
+      if (running) this.schedule(station, 'run-command', 0, () => this.wakeUpstream(station));
+    }
   }
 }
