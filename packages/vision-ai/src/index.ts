@@ -2,6 +2,8 @@ export { ApiKeyStore, GEMINI_KEY_STORAGE_KEY, type StorageLike } from './apiKeyS
 export {
   DEFAULT_GEMINI_MODEL,
   DefaultGenAiTransport,
+  GEMINI_MODEL_PRESETS,
+  GEMINI_MODEL_STORAGE_KEY,
   GeminiVisionClient,
   INLINE_MEDIA_MAX_BYTES,
   type GenAiTransport,

@@ -1,7 +1,13 @@
 import { GoogleGenAI } from '@google/genai';
 import { ApiKeyStore } from './apiKeyStore.js';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_MODEL_PRESETS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.5-pro',
+] as const;
+export const GEMINI_MODEL_STORAGE_KEY = 'digitwin.geminiModel';
 export const INLINE_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 
 export interface GenAiTransport {
@@ -84,20 +90,36 @@ export class DefaultGenAiTransport implements GenAiTransport {
   }
 }
 
+function formatGeminiError(rawMessage: string, apiKey: string): string {
+  const redacted = ApiKeyStore.redact(rawMessage, apiKey);
+  try {
+    const parsed = JSON.parse(redacted) as { error?: { message?: unknown } };
+    if (parsed && typeof parsed === 'object' && typeof parsed.error?.message === 'string') {
+      return parsed.error.message;
+    }
+  } catch {
+    // keep raw redacted error message
+  }
+  return redacted;
+}
+
 export class GeminiVisionClient {
   private readonly transport: GenAiTransport;
+  private readonly defaultModel: string;
 
   constructor(
     private readonly keyStore: ApiKeyStore,
     transport?: GenAiTransport,
+    defaultModel = DEFAULT_GEMINI_MODEL,
   ) {
     this.transport = transport ?? new DefaultGenAiTransport();
+    this.defaultModel = defaultModel.trim() || DEFAULT_GEMINI_MODEL;
   }
 
   async requestStructuredJson(
     contents: unknown[],
     responseSchema: unknown,
-    model = DEFAULT_GEMINI_MODEL,
+    model = this.defaultModel,
   ): Promise<string> {
     const apiKey = this.keyStore.getKey();
     if (!apiKey) {
@@ -107,13 +129,13 @@ export class GeminiVisionClient {
     try {
       return await this.transport.generateJson({
         apiKey,
-        model,
+        model: model.trim() || this.defaultModel,
         contents,
         responseSchema,
       });
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : String(error);
-      throw new Error(ApiKeyStore.redact(rawMessage, apiKey));
+      throw new Error(formatGeminiError(rawMessage, apiKey));
     }
   }
 }

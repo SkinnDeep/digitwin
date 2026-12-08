@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   ApiKeyStore,
+  DEFAULT_GEMINI_MODEL,
   extractLayoutFromImage,
   extractTimeStudyFromVideo,
+  GEMINI_MODEL_PRESETS,
+  GEMINI_MODEL_STORAGE_KEY,
   GeminiVisionClient,
   type ExtractedLayout,
   type TimeStudyInterval,
@@ -18,6 +21,14 @@ export const VisionAiDrawer: React.FC = () => {
   const keyStore = useMemo(() => new ApiKeyStore(), []);
   const [apiKeyInput, setApiKeyInput] = useState(() => keyStore.getKey() ?? '');
   const [keyStatus, setKeyStatus] = useState(() => (keyStore.getKey() ? 'Key saved locally' : 'No key saved'));
+  const [modelInput, setModelInput] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim();
+      return saved && saved !== 'gemini-2.5-flash' ? saved : DEFAULT_GEMINI_MODEL;
+    } catch {
+      return DEFAULT_GEMINI_MODEL;
+    }
+  });
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +74,7 @@ export const VisionAiDrawer: React.FC = () => {
         img.onerror = () => resolve({ width: 1600, height: 900 });
         img.src = url;
       });
-      const client = new GeminiVisionClient(keyStore);
+      const client = new GeminiVisionClient(keyStore, undefined, modelInput);
       const layout = await extractLayoutFromImage(bytes, file.type || 'image/png', client);
       setFloorplan({ url, width: dims.width, height: dims.height, layout });
     } catch (err) {
@@ -81,7 +92,7 @@ export const VisionAiDrawer: React.FC = () => {
     setError(null);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const client = new GeminiVisionClient(keyStore);
+      const client = new GeminiVisionClient(keyStore, undefined, modelInput);
       const extracted = await extractTimeStudyFromVideo(bytes, file.type || 'video/mp4', client);
       setIntervals(extracted);
     } catch (err) {
@@ -111,6 +122,28 @@ export const VisionAiDrawer: React.FC = () => {
             value={apiKeyInput}
             onChange={(e) => setApiKeyInput(e.target.value)}
           />
+        </label>
+        <label className="dt-field" style={{ gridColumn: '1 / -1' }}>
+          <span>Gemini Model</span>
+          <input
+            list="dt-gemini-models"
+            aria-label="Gemini Model"
+            value={modelInput}
+            onChange={(e) => {
+              const next = e.target.value;
+              setModelInput(next);
+              try {
+                window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, next.trim() || DEFAULT_GEMINI_MODEL);
+              } catch {
+                // ignore storage errors
+              }
+            }}
+          />
+          <datalist id="dt-gemini-models">
+            {GEMINI_MODEL_PRESETS.map((preset) => (
+              <option key={preset} value={preset} />
+            ))}
+          </datalist>
         </label>
         <button type="submit" className="dt-btn dt-btn-primary">
           Save Key Locally
