@@ -5,15 +5,18 @@ import { loadStepFileInWorker } from './cad/stepLoader.js';
 import { StepImportError, type TessellatedMeshPayload } from './cad/stepValidation.js';
 import { DashboardPanel } from './dashboard/DashboardPanel.js';
 import { ExperimentDrawer } from './dashboard/ExperimentDrawer.js';
+import { ObjectLibraryPanel } from './editor/ObjectLibraryPanel.js';
+import { PropertyInspector } from './editor/PropertyInspector.js';
 import { ProcessFlowCanvas } from './flow/ProcessFlowCanvas.js';
+import { removeFlowNodes } from './flow/flowSync.js';
 import { PlcTagDrawer } from './plc/PlcTagDrawer.js';
 import { poseBufferStore } from './state/poseBufferStore.js';
 import { useStudioStore } from './state/studioStore.js';
+import { MODEL_TEMPLATES } from './templates/modelLibrary.js';
 import { Viewport3D } from './three/Viewport3D.js';
 import { VisionAiDrawer } from './vision/VisionAiDrawer.js';
-import type { StudioWorkerInboundMessage } from './workers/sim.worker.js';
 
-const SPEED_OPTIONS = [1, 4, 16, 64] as const;
+const SPEED_OPTIONS = [1, 4, 16, 64, 256] as const;
 const SHIFT_DURATION_SEC = 28_800;
 
 export const App: React.FC = () => {
@@ -21,11 +24,15 @@ export const App: React.FC = () => {
   const modelRevision = useStudioStore((state) => state.modelRevision);
   const playState = useStudioStore((state) => state.playState);
   const speed = useStudioStore((state) => state.speed);
+  const canUndo = useStudioStore((state) => state.past.length > 0);
+  const canRedo = useStudioStore((state) => state.future.length > 0);
   const setPlayState = useStudioStore((state) => state.setPlayState);
   const setSpeed = useStudioStore((state) => state.setSpeed);
 
-  const [activeTab, setActiveTab] = useState<'3d' | 'flow'>('3d');
-  const [railTab, setRailTab] = useState<'kpis' | 'experiment' | 'plc' | 'vision'>('kpis');
+  const [activeTab, setActiveTab] = useState<'3d' | 'flow' | 'split'>('3d');
+  const [railTab, setRailTab] = useState<'kpis' | 'properties' | 'experiment' | 'plc' | 'vision'>('kpis');
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [templateId, setTemplateId] = useState(MODEL_TEMPLATES[0]!.id);
   const [error, setError] = useState<string | null>(null);
   const [cadNotice, setCadNotice] = useState<string | null>(null);
   const [cadMeshes, setCadMeshes] = useState<TessellatedMeshPayload[]>([]);
@@ -126,11 +133,19 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleStep = () => {
+    const client = clientRef.current;
+    if (!client) return;
+    client.send({ type: 'STEP' });
+    setPlayState('paused');
+  };
+
   const handleReset = () => {
     const client = clientRef.current;
     if (!client) return;
     client.send({ type: 'RESET' });
     poseBufferStore.updateFrame(0, new Float32Array(0));
+    useStudioStore.getState().resetKpi();
     useStudioStore.getState().setPlayState('idle');
   };
 
@@ -142,17 +157,66 @@ export const App: React.FC = () => {
   };
 
   const handleFastForwardShift = () => {
-    const worker = workerRef.current;
-    if (!worker) return;
+    const client = clientRef.current;
+    if (!client) return;
     setError(null);
-    const msg: StudioWorkerInboundMessage = {
-      type: 'FAST_FORWARD_SHIFT',
-      model: useStudioStore.getState().document,
-      durationSec: SHIFT_DURATION_SEC,
-    };
-    worker.postMessage(msg);
+    client.send({ type: 'FAST_FORWARD', durationSec: SHIFT_DURATION_SEC });
     setPlayState('paused');
   };
+
+  const handleTemplateChange = (nextTemplateId: string) => {
+    const found = MODEL_TEMPLATES.find((t) => t.id === nextTemplateId);
+    if (!found) return;
+    setTemplateId(found.id);
+    setPlcConnection(null);
+    setCadMeshes([]);
+    setCadNotice(null);
+    setError(null);
+    useStudioStore.getState().loadDocument(found.create());
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) useStudioStore.getState().redo();
+        else useStudioStore.getState().undo();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        useStudioStore.getState().redo();
+        return;
+      }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        const client = clientRef.current;
+        if (!client) return;
+        const state = useStudioStore.getState();
+        if (state.playState === 'running') {
+          client.send({ type: 'PAUSE' });
+          state.setPlayState('paused');
+        } else {
+          client.send({ type: 'START', speed: state.speed });
+          state.setPlayState('running');
+        }
+        return;
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && activeTab === '3d') {
+        const selectedId = useStudioStore.getState().selectedNodeId;
+        if (selectedId) {
+          event.preventDefault();
+          useStudioStore.getState().editDocument((doc) => removeFlowNodes(doc, [selectedId]));
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab]);
 
   const handleExportJson = () => {
     const json = JSON.stringify(documentModel, null, 2);
@@ -193,7 +257,7 @@ export const App: React.FC = () => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const meshes = await loadStepFileInWorker(bytes);
       setCadMeshes(meshes);
-      setCadRevision(revision => revision + 1);
+      setCadRevision((revision) => revision + 1);
       setActiveTab('3d');
       setCadNotice(`Loaded ${meshes.length} validated mesh(es) from ${file.name}.`);
     } catch (err) {
@@ -212,11 +276,49 @@ export const App: React.FC = () => {
         <div className="dt-brand">
           <h1 className="dt-title">DigiTwin Studio</h1>
           <span className="dt-subtitle">{documentModel.metadata.name}</span>
+          <label className="dt-sr-only" htmlFor="dt-template-select">
+            Template Model
+          </label>
+          <select
+            id="dt-template-select"
+            className="dt-select"
+            aria-label="Template Model"
+            value={templateId}
+            onChange={(e) => handleTemplateChange(e.target.value)}
+          >
+            {MODEL_TEMPLATES.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="dt-controls">
+          <button type="button" className="dt-btn" onClick={() => setLibraryOpen((open) => !open)}>
+            {libraryOpen ? 'Hide Library' : 'Library'}
+          </button>
+          <button
+            type="button"
+            className="dt-btn"
+            disabled={!canUndo}
+            onClick={() => useStudioStore.getState().undo()}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="dt-btn"
+            disabled={!canRedo}
+            onClick={() => useStudioStore.getState().redo()}
+          >
+            Redo
+          </button>
           <button type="button" className="dt-btn dt-btn-primary" onClick={handleRunPause}>
             {playState === 'running' ? 'Pause' : 'Run'}
+          </button>
+          <button type="button" className="dt-btn" onClick={handleStep}>
+            Step
           </button>
           <button type="button" className="dt-btn" onClick={handleReset}>
             Reset
@@ -270,7 +372,9 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <main className="dt-workspace">
+      <main className={`dt-workspace${libraryOpen ? ' has-library' : ''}`}>
+        {libraryOpen && <ObjectLibraryPanel />}
+
         <section className="dt-stage" aria-label="Simulation Workspace">
           <div className="dt-tabs" role="tablist" aria-label="Workspace View">
             <button
@@ -291,9 +395,31 @@ export const App: React.FC = () => {
             >
               2D Process Flow
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'split'}
+              className="dt-tab"
+              onClick={() => setActiveTab('split')}
+            >
+              Split 3D + 2D
+            </button>
           </div>
           <div className="dt-stage-body">
-            {activeTab === '3d' ? <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} /> : <ProcessFlowCanvas />}
+            {activeTab === '3d' ? (
+              <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} />
+            ) : activeTab === 'flow' ? (
+              <ProcessFlowCanvas />
+            ) : (
+              <div className="dt-split-stage">
+                <div className="dt-split-pane">
+                  <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} />
+                </div>
+                <div className="dt-split-pane">
+                  <ProcessFlowCanvas />
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -307,6 +433,15 @@ export const App: React.FC = () => {
               onClick={() => setRailTab('kpis')}
             >
               Dashboards
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === 'properties'}
+              className="dt-tab"
+              onClick={() => setRailTab('properties')}
+            >
+              Properties
             </button>
             <button
               type="button"
@@ -338,14 +473,19 @@ export const App: React.FC = () => {
           </div>
           {railTab === 'kpis' ? (
             <DashboardPanel />
+          ) : railTab === 'properties' ? (
+            <PropertyInspector />
           ) : railTab === 'experiment' ? (
             <ExperimentDrawer />
           ) : railTab === 'vision' ? (
             <VisionAiDrawer />
           ) : null}
           <div hidden={railTab !== 'plc'}>
-            <PlcTagDrawer connected={plcConnection !== null} values={tagValues}
-              onApplyTagTable={(table, release) => setPlcConnection(table ? { table, release } : null)} />
+            <PlcTagDrawer
+              connected={plcConnection !== null}
+              values={tagValues}
+              onApplyTagTable={(table, release) => setPlcConnection(table ? { table, release } : null)}
+            />
           </div>
         </aside>
       </main>

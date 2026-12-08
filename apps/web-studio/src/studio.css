@@ -33,8 +33,8 @@ body,
 .dt-shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .dt-toolbar {
@@ -43,14 +43,15 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   background: var(--dt-surface);
   border-bottom: 1px solid var(--dt-hairline);
 }
 
 .dt-brand {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   min-width: 0;
 }
@@ -74,7 +75,7 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .dt-btn,
@@ -83,7 +84,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 10px;
+  padding: 4px 9px;
   border: 1px solid var(--dt-hairline);
   border-radius: 3px;
   background: var(--dt-surface-raised);
@@ -102,7 +103,9 @@ body,
 .dt-select:focus-visible,
 .dt-file-label:focus-within,
 .dt-tab:focus-visible,
-input:focus-visible {
+.dt-hud-btn:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--dt-accent-amber);
   outline-offset: 1px;
 }
@@ -151,7 +154,49 @@ input:focus-visible {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.dt-workspace.has-library {
+  grid-template-columns: 208px minmax(0, 1fr) 400px;
+}
+
+.dt-library {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--dt-surface);
+  border-right: 1px solid var(--dt-hairline);
+}
+
+.dt-library-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dt-ink-muted);
+}
+
+.dt-library-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dt-library-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.dt-library-btn {
+  justify-content: flex-start;
+  font-size: 12px;
+  padding: 5px 8px;
 }
 
 .dt-stage {
@@ -165,21 +210,23 @@ input:focus-visible {
 
 .dt-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  padding: 6px 10px 0;
+  padding: 6px 8px 0;
   background: var(--dt-surface);
   border-bottom: 1px solid var(--dt-hairline);
 }
 
 .dt-tab {
-  padding: 6px 12px;
+  padding: 5px 10px;
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 3px 3px 0 0;
   background: transparent;
   color: var(--dt-ink-muted);
   font: inherit;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -193,8 +240,98 @@ input:focus-visible {
 
 .dt-stage-body {
   flex: 1;
-  min-height: 360px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   position: relative;
+}
+
+.dt-split-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.dt-split-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.dt-split-pane + .dt-split-pane {
+  border-left: 1px solid var(--dt-hairline);
+}
+
+.dt-viewport-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.dt-3d-hud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgba(244, 246, 248, 0.92);
+  border: 1px solid var(--dt-hairline);
+  border-radius: 3px;
+}
+
+.dt-hud-btn {
+  padding: 3px 7px;
+  border: 1px solid var(--dt-hairline);
+  border-radius: 2px;
+  background: var(--dt-surface-raised);
+  color: var(--dt-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dt-hud-btn.is-active {
+  background: var(--dt-accent-amber);
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.dt-hud-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--dt-ink);
+}
+
+.dt-3d-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  background: rgba(244, 246, 248, 0.9);
+  border: 1px solid #96abb1;
+  border-radius: 3px;
+  color: #1a232e;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dt-3d-label.is-selected {
+  border-color: var(--dt-accent-amber);
+  box-shadow: 0 0 0 1px var(--dt-accent-amber);
 }
 
 .dt-rail {
@@ -291,7 +428,9 @@ input:focus-visible {
   color: var(--dt-ink-muted);
 }
 
-.dt-field input {
+.dt-field input,
+.dt-field select,
+.dt-field textarea {
   padding: 4px 6px;
   border: 1px solid var(--dt-hairline);
   border-radius: 3px;
@@ -303,6 +442,49 @@ input:focus-visible {
 .dt-exp-form .dt-btn-primary {
   grid-column: 1 / -1;
   justify-content: center;
+}
+
+.dt-resource-list,
+.dt-scenario-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dt-resource-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.dt-resource-row input {
+  padding: 4px 6px;
+  border: 1px solid var(--dt-hairline);
+  border-radius: 3px;
+  background: var(--dt-surface-raised);
+  color: var(--dt-ink);
+  font: inherit;
+}
+
+.dt-edge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  background: var(--dt-surface-raised);
+  border: 1px solid var(--dt-hairline);
+  border-radius: 3px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.dt-edge-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .dt-table-wrap {
@@ -330,6 +512,14 @@ input:focus-visible {
   text-align: left;
 }
 
+.dt-table-clickable {
+  cursor: pointer;
+}
+
+.dt-table-clickable:hover {
+  background: #edf2f6;
+}
+
 .dt-empty-copy {
   margin: 8px 0 0;
   color: var(--dt-ink-muted);
@@ -344,14 +534,36 @@ input:focus-visible {
 }
 
 @media (max-width: 960px) {
-  .dt-workspace {
+  .dt-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .dt-workspace,
+  .dt-workspace.has-library {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(360px, 55vh) auto;
+    grid-template-rows: auto minmax(360px, 55vh) auto;
+  }
+
+  .dt-library {
+    border-right: none;
+    border-bottom: 1px solid var(--dt-hairline);
   }
 
   .dt-stage {
     border-right: none;
     border-bottom: 1px solid var(--dt-hairline);
+  }
+
+  .dt-split-stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .dt-split-pane + .dt-split-pane {
+    border-left: none;
+    border-top: 1px solid var(--dt-hairline);
   }
 }
 
