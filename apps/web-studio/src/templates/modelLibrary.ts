@@ -260,12 +260,148 @@ export function createBlankFloorModel(): SimModelDocument {
   };
 }
 
+export function createAgvWarehouseModel(): SimModelDocument {
+  return {
+    schemaVersion: '1.0.0',
+    metadata: { name: 'Warehouse & AGV Fulfillment Center', units: 'meters', seed: 19 },
+    nodes: [
+      {
+        id: 'receiving-dock',
+        name: 'Receiving Dock',
+        kind: 'source',
+        pose: pose(-9, 0),
+        flowPosition: { x: 0, y: 120 },
+        interarrival: { type: 'exponential', rate: 1 / 22 },
+        skuMix: [
+          { entityType: 'SKU-A', weight: 5 },
+          { entityType: 'SKU-B', weight: 3 },
+          { entityType: 'SKU-C', weight: 2 },
+        ],
+      },
+      {
+        id: 'inbound-staging',
+        name: 'Inbound Staging',
+        kind: 'queue',
+        pose: pose(-6, 0),
+        flowPosition: { x: 200, y: 120 },
+        capacity: 24,
+        discipline: 'FIFO',
+      },
+      {
+        id: 'highbay-rack-1',
+        name: 'High-Bay Storage Rack',
+        kind: 'rack',
+        pose: pose(-1.5, 0),
+        flowPosition: { x: 420, y: 120 },
+        bays: 4,
+        levels: 3,
+        slotsPerBay: 3,
+        dwellTime: { type: 'uniform', min: 45, max: 90 },
+      },
+      {
+        id: 'outbound-staging',
+        name: 'Outbound Staging',
+        kind: 'queue',
+        pose: pose(3.5, 0),
+        flowPosition: { x: 640, y: 120 },
+        capacity: 20,
+        discipline: 'FIFO',
+      },
+      {
+        id: 'pack-station',
+        name: 'Pack & Label Station',
+        kind: 'processor',
+        pose: pose(6.5, 0),
+        flowPosition: { x: 860, y: 120 },
+        processTime: { type: 'triangular', min: 12, mode: 18, max: 28 },
+        setupTime: { type: 'constant', value: 15 },
+        changeoverOnly: true,
+      },
+      {
+        id: 'express-lane',
+        name: 'Express Lane (SKU-A)',
+        kind: 'sink',
+        pose: pose(9.5, -1.6),
+        flowPosition: { x: 1080, y: 30 },
+      },
+      {
+        id: 'bulk-shipping',
+        name: 'Bulk Shipping (SKU-B/C)',
+        kind: 'sink',
+        pose: pose(9.5, 1.6),
+        flowPosition: { x: 1080, y: 210 },
+      },
+    ],
+    edges: [
+      { id: 'e-dock-in', from: 'receiving-dock', to: 'inbound-staging', kind: 'material' },
+      {
+        id: 'e-in-rack',
+        from: 'inbound-staging',
+        to: 'highbay-rack-1',
+        kind: 'material',
+        transportPoolId: 'agv-fleet',
+      },
+      {
+        id: 'e-rack-out',
+        from: 'highbay-rack-1',
+        to: 'outbound-staging',
+        kind: 'material',
+        transportPoolId: 'forklift-fleet',
+      },
+      { id: 'e-out-pack', from: 'outbound-staging', to: 'pack-station', kind: 'material' },
+      { id: 'e-pack-exp', from: 'pack-station', to: 'express-lane', kind: 'material', entityTypes: ['SKU-A'] },
+      { id: 'e-pack-bulk', from: 'pack-station', to: 'bulk-shipping', kind: 'material', entityTypes: ['SKU-B', 'SKU-C'] },
+    ],
+    resources: [
+      {
+        id: 'agv-fleet',
+        name: 'AGV Fleet',
+        capacity: 3,
+        mobile: true,
+        vehicleKind: 'agv',
+        speed: 2.2,
+        loadTime: 2,
+        unloadTime: 2,
+        pose: pose(-3.5, 2.4),
+      },
+      {
+        id: 'forklift-fleet',
+        name: 'Forklift Fleet',
+        capacity: 2,
+        mobile: true,
+        vehicleKind: 'forklift',
+        speed: 2.8,
+        loadTime: 3,
+        unloadTime: 3,
+        pose: pose(1.2, 2.4),
+      },
+    ],
+    plcTags: [],
+    experiments: [
+      {
+        id: 'exp-warehouse-shift',
+        name: '8h Warehouse Shift',
+        replications: 5,
+        warmupDuration: 1800,
+        runDuration: 28800,
+        baseSeed: 19,
+      },
+    ],
+  };
+}
+
 export const MODEL_TEMPLATES: readonly ModelTemplate[] = [
   {
     id: 'workcell',
     name: '6-Station Robotic Workcell',
     description: 'Conveyors, 6-station rotary indexing table, shared robot arm & MTBF/MTTR inspection',
     create: createManufacturingWorkcellModel,
+  },
+  {
+    id: 'agv-warehouse',
+    name: 'Warehouse & AGV Fulfillment Center',
+    description: 'Multi-SKU receiving, AGV putaway to high-bay rack, forklift retrieval & SKU changeover packing',
+    create: createAgvWarehouseModel,
   },
   {
     id: 'parallel-cnc',

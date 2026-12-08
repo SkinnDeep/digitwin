@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { DistributionSpec, RoutingPolicy, SimNode } from '@digitwin/des-core';
+import type { DistributionSpec, RoutingPolicy, SimNode, SkuMixEntry, VehicleKind } from '@digitwin/des-core';
 import { connectFlowEdge, removeFlowElements, removeFlowNodes } from '../flow/flowSync.js';
 import { useStudioStore } from '../state/studioStore.js';
 import {
@@ -243,6 +243,54 @@ export const PropertyInspector: React.FC = () => {
                       }
                     }}
                   />
+                  <label className="dt-library-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`Pool mobile ${pool.id}`}
+                      checked={Boolean(pool.mobile)}
+                      onChange={(e) =>
+                        editDocument((doc) =>
+                          updateResourcePool(doc, pool.id, {
+                            mobile: e.target.checked,
+                            vehicleKind: pool.vehicleKind ?? 'agv',
+                            speed: pool.speed ?? 2.2,
+                          }),
+                        )
+                      }
+                    />
+                    <span>Mobile</span>
+                  </label>
+                  {pool.mobile && (
+                    <>
+                      <select
+                        className="dt-select"
+                        aria-label={`Pool vehicle kind ${pool.id}`}
+                        value={pool.vehicleKind ?? 'agv'}
+                        onChange={(e) =>
+                          editDocument((doc) =>
+                            updateResourcePool(doc, pool.id, { vehicleKind: e.target.value as VehicleKind }),
+                          )
+                        }
+                      >
+                        <option value="agv">AGV</option>
+                        <option value="forklift">Forklift</option>
+                        <option value="operator">Operator</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={0.2}
+                        step={0.2}
+                        aria-label={`Pool speed ${pool.id}`}
+                        value={pool.speed ?? 2.2}
+                        onChange={(e) => {
+                          const speed = Number(e.target.value);
+                          if (Number.isFinite(speed)) {
+                            editDocument((doc) => updateResourcePool(doc, pool.id, { speed }));
+                          }
+                        }}
+                      />
+                    </>
+                  )}
                   <button
                     type="button"
                     className="dt-btn"
@@ -425,6 +473,39 @@ export const PropertyInspector: React.FC = () => {
                 }}
               />
             </label>
+            <label className="dt-field">
+              <span>SKU Mix (e.g. SKU-A:5, SKU-B:3)</span>
+              <input
+                type="text"
+                defaultValue={selectedNode.skuMix?.map((entry) => `${entry.entityType}:${entry.weight}`).join(', ') ?? ''}
+                key={`${selectedNode.id}:skuMix`}
+                placeholder="SKU-A:5, SKU-B:3"
+                onBlur={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) {
+                    patchNode((n) => {
+                      if (n.kind !== 'source') return n;
+                      const copy = { ...n };
+                      delete copy.skuMix;
+                      return copy;
+                    });
+                    return;
+                  }
+                  const entries: SkuMixEntry[] = [];
+                  for (const part of raw.split(',')) {
+                    const [skuRaw, weightRaw] = part.split(':').map((s) => s.trim());
+                    if (!skuRaw) continue;
+                    const weight = Number(weightRaw ?? '1');
+                    if (Number.isFinite(weight) && weight > 0) {
+                      entries.push({ entityType: skuRaw, weight });
+                    }
+                  }
+                  if (entries.length > 0) {
+                    patchNode((n) => (n.kind === 'source' ? { ...n, skuMix: entries } : n));
+                  }
+                }}
+              />
+            </label>
           </div>
         </>
       )}
@@ -499,6 +580,72 @@ export const PropertyInspector: React.FC = () => {
               </select>
             </label>
             <label className="dt-field">
+              <span>Setup Time (s, 0 = off)</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={
+                  selectedNode.setupTime?.type === 'constant'
+                    ? selectedNode.setupTime.value
+                    : 0
+                }
+                onChange={(e) => {
+                  const val = Math.max(0, Number(e.target.value));
+                  patchNode((n) => {
+                    if (n.kind !== 'processor') return n;
+                    if (val <= 0) {
+                      const copy = { ...n };
+                      delete copy.setupTime;
+                      return copy;
+                    }
+                    return { ...n, setupTime: { type: 'constant', value: val } };
+                  });
+                }}
+              />
+            </label>
+            <label className="dt-library-check">
+              <input
+                type="checkbox"
+                checked={Boolean(selectedNode.changeoverOnly)}
+                onChange={(e) =>
+                  patchNode((n) =>
+                    n.kind === 'processor' ? { ...n, changeoverOnly: e.target.checked } : n,
+                  )
+                }
+              />
+              <span>Setup only on SKU changeover</span>
+            </label>
+            <label className="dt-field">
+              <span>MTBF (s)</span>
+              <input
+                type="number"
+                min={10}
+                step={60}
+                value={
+                  selectedNode.reliability?.mtbf.type === 'exponential' &&
+                  selectedNode.reliability.mtbf.rate > 0
+                    ? Math.round(1 / selectedNode.reliability.mtbf.rate)
+                    : 3600
+                }
+                onChange={(e) => {
+                  const mtbfSec = Math.max(10, Number(e.target.value));
+                  if (!Number.isFinite(mtbfSec)) return;
+                  patchNode((n) => {
+                    if (n.kind !== 'processor') return n;
+                    return {
+                      ...n,
+                      reliability: {
+                        mtbf: { type: 'exponential', rate: 1 / mtbfSec },
+                        mttr: n.reliability?.mttr ?? { type: 'constant', value: 45 },
+                        preemptActive: true,
+                      },
+                    };
+                  });
+                }}
+              />
+            </label>
+            <label className="dt-field">
               <span>MTTR (s, 0 = off)</span>
               <input
                 type="number"
@@ -524,6 +671,30 @@ export const PropertyInspector: React.FC = () => {
                         mttr: { type: 'constant', value: mttrVal },
                         preemptActive: true,
                       },
+                    };
+                  });
+                }}
+              />
+            </label>
+            <label className="dt-field">
+              <span>Shift Window End (s, 0 = 24h)</span>
+              <input
+                type="number"
+                min={0}
+                step={3600}
+                value={selectedNode.shifts?.[0]?.endSec ?? 0}
+                onChange={(e) => {
+                  const endSec = Math.max(0, Math.trunc(Number(e.target.value)));
+                  patchNode((n) => {
+                    if (n.kind !== 'processor') return n;
+                    if (endSec <= 0) {
+                      const copy = { ...n };
+                      delete copy.shifts;
+                      return copy;
+                    }
+                    return {
+                      ...n,
+                      shifts: [{ startSec: n.shifts?.[0]?.startSec ?? 0, endSec }],
                     };
                   });
                 }}
@@ -679,6 +850,80 @@ export const PropertyInspector: React.FC = () => {
         </>
       )}
 
+      {selectedNode.kind === 'rack' && (
+        <div className="dt-exp-form">
+          <label className="dt-field">
+            <span>Bays</span>
+            <input
+              type="number"
+              min={1}
+              value={selectedNode.bays}
+              onChange={(e) => {
+                const bays = Math.max(1, Math.trunc(Number(e.target.value)));
+                if (Number.isFinite(bays)) {
+                  patchNode((n) => (n.kind === 'rack' ? { ...n, bays } : n));
+                }
+              }}
+            />
+          </label>
+          <label className="dt-field">
+            <span>Levels</span>
+            <input
+              type="number"
+              min={1}
+              value={selectedNode.levels}
+              onChange={(e) => {
+                const levels = Math.max(1, Math.trunc(Number(e.target.value)));
+                if (Number.isFinite(levels)) {
+                  patchNode((n) => (n.kind === 'rack' ? { ...n, levels } : n));
+                }
+              }}
+            />
+          </label>
+          <label className="dt-field">
+            <span>Slots / Bay</span>
+            <input
+              type="number"
+              min={1}
+              value={selectedNode.slotsPerBay}
+              onChange={(e) => {
+                const slotsPerBay = Math.max(1, Math.trunc(Number(e.target.value)));
+                if (Number.isFinite(slotsPerBay)) {
+                  patchNode((n) => (n.kind === 'rack' ? { ...n, slotsPerBay } : n));
+                }
+              }}
+            />
+          </label>
+          <label className="dt-field">
+            <span>Min Dwell Time (s)</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={
+                selectedNode.dwellTime?.type === 'constant'
+                  ? selectedNode.dwellTime.value
+                  : selectedNode.dwellTime?.type === 'uniform'
+                    ? selectedNode.dwellTime.min
+                    : 0
+              }
+              onChange={(e) => {
+                const value = Math.max(0, Number(e.target.value));
+                patchNode((n) => {
+                  if (n.kind !== 'rack') return n;
+                  if (value <= 0) {
+                    const copy = { ...n };
+                    delete copy.dwellTime;
+                    return copy;
+                  }
+                  return { ...n, dwellTime: { type: 'constant', value } };
+                });
+              }}
+            />
+          </label>
+        </div>
+      )}
+
       {selectedNode.kind === 'logic' && (
         <div className="dt-exp-form">
           {(selectedNode.logicType === 'Batch' ||
@@ -728,16 +973,81 @@ export const PropertyInspector: React.FC = () => {
           <h3 className="dt-chart-title">Outgoing Connections ({outgoingEdges.length})</h3>
           {outgoingEdges.map((edge) => {
             const targetName = document.nodes.find((n) => n.id === edge.to)?.name ?? edge.to;
+            const mobilePools = document.resources.filter((r) => r.mobile);
             return (
-              <div key={edge.id} className="dt-edge-row">
-                <span>→ {targetName}</span>
-                <button
-                  type="button"
-                  className="dt-btn"
-                  onClick={() => editDocument((doc) => removeFlowElements(doc, [], [edge.id]))}
-                >
-                  Remove
-                </button>
+              <div key={edge.id} className="dt-chart-block">
+                <div className="dt-edge-row">
+                  <span>→ {targetName}</span>
+                  <button
+                    type="button"
+                    className="dt-btn"
+                    onClick={() => editDocument((doc) => removeFlowElements(doc, [], [edge.id]))}
+                  >
+                    Remove
+                  </button>
+                </div>
+                {edge.kind === 'material' && (
+                  <div className="dt-exp-form">
+                    <label className="dt-field">
+                      <span>Transport Fleet</span>
+                      <select
+                        className="dt-select"
+                        aria-label={`Transport fleet ${edge.id}`}
+                        value={edge.transportPoolId ?? ''}
+                        onChange={(e) => {
+                          const poolId = e.target.value;
+                          editDocument((doc) => ({
+                            ...doc,
+                            edges: doc.edges.map((ed) => {
+                              if (ed.id !== edge.id) return ed;
+                              if (!poolId) {
+                                const copy = { ...ed };
+                                delete copy.transportPoolId;
+                                return copy;
+                              }
+                              return { ...ed, transportPoolId: poolId };
+                            }),
+                          }));
+                        }}
+                      >
+                        <option value="">Direct (No Fleet)</option>
+                        {mobilePools.map((pool) => (
+                          <option key={pool.id} value={pool.id}>
+                            {pool.name} ({pool.capacity})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="dt-field">
+                      <span>Allowed SKUs (comma)</span>
+                      <input
+                        type="text"
+                        aria-label={`Allowed SKUs ${edge.id}`}
+                        defaultValue={edge.entityTypes?.join(', ') ?? ''}
+                        key={`${edge.id}:${edge.entityTypes?.join(',') ?? ''}`}
+                        placeholder="All SKUs"
+                        onBlur={(e) => {
+                          const skus = e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          editDocument((doc) => ({
+                            ...doc,
+                            edges: doc.edges.map((ed) => {
+                              if (ed.id !== edge.id) return ed;
+                              if (skus.length === 0) {
+                                const copy = { ...ed };
+                                delete copy.entityTypes;
+                                return copy;
+                              }
+                              return { ...ed, entityTypes: skus };
+                            }),
+                          }));
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             );
           })}

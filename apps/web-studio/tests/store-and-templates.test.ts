@@ -5,7 +5,7 @@ import { MODEL_TEMPLATES } from '../src/templates/modelLibrary.js';
 
 describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
   it('validates all templates and produces non-zero throughput over an 8h shift', () => {
-    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(4);
+    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(5);
     for (const template of MODEL_TEMPLATES) {
       const doc = template.create();
       const validation = validateModel(doc);
@@ -13,6 +13,10 @@ describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
       const engine = new SimEngine(doc);
       engine.runUntil(28_800);
       expect(engine.getKpiSnapshot().totalThroughput).toBeGreaterThan(0);
+      if (template.id === 'agv-warehouse') {
+        expect(engine.getTransporters().length).toBeGreaterThan(0);
+        expect(engine.getEventTrace().length).toBeGreaterThan(0);
+      }
     }
   });
 

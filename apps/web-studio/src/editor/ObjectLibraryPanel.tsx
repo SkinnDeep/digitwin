@@ -15,6 +15,7 @@ const EQUIPMENT_ITEMS: Array<{ kind: CreatableNodeKind; label: string }> = [
   { kind: 'rotaryTable', label: 'Rotary Table' },
   { kind: 'combiner', label: 'Combiner' },
   { kind: 'separator', label: 'Separator' },
+  { kind: 'rack', label: 'Storage Rack' },
   { kind: 'sink', label: 'Sink' },
 ];
 
@@ -118,9 +119,45 @@ export const ObjectLibraryPanel: React.FC = () => {
 
       <div className="dt-library-group">
         <h3 className="dt-chart-title">Resources ({resources.length})</h3>
-        <button type="button" className="dt-btn dt-library-btn" onClick={handleAddPool}>
-          + Resource Pool
-        </button>
+        <div className="dt-library-grid">
+          <button type="button" className="dt-btn dt-library-btn" onClick={handleAddPool}>
+            + Resource Pool
+          </button>
+          <button
+            type="button"
+            className="dt-btn dt-library-btn"
+            onClick={() =>
+              editDocument((doc) =>
+                addResourcePool(doc, 'AGV Fleet', 2, {
+                  mobile: true,
+                  vehicleKind: 'agv',
+                  speed: 2.2,
+                  loadTime: 2,
+                  unloadTime: 2,
+                }),
+              )
+            }
+          >
+            + AGV Fleet
+          </button>
+          <button
+            type="button"
+            className="dt-btn dt-library-btn"
+            onClick={() =>
+              editDocument((doc) =>
+                addResourcePool(doc, 'Forklift Fleet', 2, {
+                  mobile: true,
+                  vehicleKind: 'forklift',
+                  speed: 2.8,
+                  loadTime: 3,
+                  unloadTime: 3,
+                }),
+              )
+            }
+          >
+            + Forklift Fleet
+          </button>
+        </div>
       </div>
     </aside>
   );
