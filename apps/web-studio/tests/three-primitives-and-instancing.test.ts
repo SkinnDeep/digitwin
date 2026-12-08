@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { POSE_STRIDE } from '@digitwin/des-core';
 import { createManufacturingWorkcellModel } from '../src/templates/manufacturingWorkcell.js';
-import { buildProceduralNodeGeometry, buildRobotArmGeometry, applyPoseBufferToInstancedMesh, computeBottleneckColor } from '../src/three/proceduralPrimitives.js';
+import { buildProceduralNodeGeometry, buildRobotArmGeometry, buildTransporterGeometry, applyPoseBufferToInstancedMesh, applyTransporterBufferToInstancedMesh, computeBottleneckColor } from '../src/three/proceduralPrimitives.js';
 
 it('builds finite equipment geometry and aligns conveyor deck with simulated travel', () => {
   const model = createManufacturingWorkcellModel();
@@ -66,4 +66,46 @@ it('builds distinct finite geometries for combiner, separator, and logic nodes a
   mesh.getColorAt(0, c0);
   mesh.getColorAt(1, c1);
   expect(c0.getHex()).not.toBe(c1.getHex());
+});
+
+it('builds 3D storage rack, transporter fleet geometries, and filters instanced transporter buffers by kindCode', () => {
+  const rackGeom = buildProceduralNodeGeometry({
+    id: 'rack-1',
+    name: 'Storage Rack',
+    kind: 'rack',
+    bays: 4,
+    levels: 3,
+    slotsPerBay: 3,
+    pose: { position: [0, 0, 0], rotation: [0, 0, 0] },
+  });
+  rackGeom.computeBoundingBox();
+  expect(rackGeom.getAttribute('position').count).toBeGreaterThan(0);
+  expect(rackGeom.getAttribute('color').count).toBe(rackGeom.getAttribute('position').count);
+  expect(rackGeom.boundingBox!.max.x - rackGeom.boundingBox!.min.x).toBeGreaterThanOrEqual(4.5);
+  rackGeom.dispose();
+
+  for (const kind of ['agv', 'forklift', 'operator'] as const) {
+    const geom = buildTransporterGeometry(kind);
+    expect(geom.getAttribute('position').count).toBeGreaterThan(0);
+    expect(geom.getAttribute('color').count).toBe(geom.getAttribute('position').count);
+    geom.dispose();
+  }
+
+  const agvMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 8);
+  const forkliftMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 8);
+  const buf = new Float32Array([
+    1, 2, 0, 1, 0, Math.PI / 2, 0, 1,  // AGV (kindCode=0), busy
+    2, -3, 0, 2, 0, 0, 0, 0,          // AGV (kindCode=0), idle
+    3, 5, 0, 0, 0, 0, 0, 11,          // Forklift (kindCode=1), busy
+  ]);
+  expect(applyTransporterBufferToInstancedMesh(agvMesh, buf, 0, 8)).toBe(2);
+  expect(agvMesh.count).toBe(2);
+  expect(applyTransporterBufferToInstancedMesh(forkliftMesh, buf, 1, 8)).toBe(1);
+  expect(forkliftMesh.count).toBe(1);
+
+  const busyColor = new THREE.Color();
+  const idleColor = new THREE.Color();
+  agvMesh.getColorAt(0, busyColor);
+  agvMesh.getColorAt(1, idleColor);
+  expect(busyColor.getHex()).not.toBe(idleColor.getHex());
 });

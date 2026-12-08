@@ -30,3 +30,4 @@ export class PoseBufferStore {
 }
 
 export const poseBufferStore = new PoseBufferStore();
+export const transporterBufferStore = new PoseBufferStore();

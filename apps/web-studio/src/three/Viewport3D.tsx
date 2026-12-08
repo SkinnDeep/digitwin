@@ -6,8 +6,10 @@ import { BufferAttribute, BufferGeometry, Color, TextureLoader, type Group, type
 import type { TessellatedMeshPayload } from '../cad/stepValidation.js';
 import { connectFlowEdge } from '../flow/flowSync.js';
 import type { PoseBufferStore } from '../state/poseBufferStore.js';
+import { transporterBufferStore } from '../state/poseBufferStore.js';
 import { useStudioStore, type FloorOverlay } from '../state/studioStore.js';
 import { buildProceduralNodeGeometry, buildRobotArmGeometry, computeBottleneckColor } from './proceduralPrimitives.js';
+import { TransporterInstances } from './TransporterInstances.js';
 import { WorkpieceInstances } from './WorkpieceInstances.js';
 
 type TransformMode = 'translate' | 'rotate';
@@ -60,7 +62,7 @@ function FlowConnectors() {
           (start[2] + end[2]) / 2,
         ];
         const yaw = Math.atan2(end[0] - start[0], end[2] - start[2]);
-        return [{ id: edge.id, start, end, mid, yaw }];
+        return [{ id: edge.id, start, end, mid, yaw, hasTransport: Boolean(edge.transportPoolId) }];
       });
   }, [nodes, edges]);
 
@@ -68,10 +70,21 @@ function FlowConnectors() {
     <>
       {lines.map((line) => (
         <group key={line.id}>
-          <Line points={[line.start, line.end]} color="#3a6678" lineWidth={1.6} />
+          {line.hasTransport ? (
+            <Line
+              points={[line.start, line.end]}
+              color="#d97706"
+              lineWidth={2}
+              dashed
+              dashSize={0.28}
+              gapSize={0.14}
+            />
+          ) : (
+            <Line points={[line.start, line.end]} color="#3a6678" lineWidth={1.6} />
+          )}
           <mesh position={line.mid} rotation={[Math.PI / 2, 0, -line.yaw]}>
             <coneGeometry args={[0.07, 0.18, 8]} />
-            <meshBasicMaterial color="#3a6678" />
+            <meshBasicMaterial color={line.hasTransport ? '#d97706' : '#3a6678'} />
           </mesh>
         </group>
       ))}
@@ -302,8 +315,14 @@ function CameraPresetRig({
   return null;
 }
 
-export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: TessellatedMeshPayload[]; cadRevision?: number }> = ({
+export const Viewport3D: FC<{
+  poseStore: PoseBufferStore;
+  transporterStore?: PoseBufferStore;
+  cadMeshes?: TessellatedMeshPayload[];
+  cadRevision?: number;
+}> = ({
   poseStore,
+  transporterStore = transporterBufferStore,
   cadMeshes,
   cadRevision = 0,
 }) => {
@@ -461,6 +480,7 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: Tessellate
           </group>
         </Bounds>
         <WorkpieceInstances poseStore={poseStore} />
+        <TransporterInstances transporterStore={transporterStore} />
       </Canvas>
     </div>
   );

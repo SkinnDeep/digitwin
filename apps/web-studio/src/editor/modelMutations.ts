@@ -3,6 +3,7 @@ import {
   type ResourcePool,
   type SimModelDocument,
   type SimNode,
+  type VehicleKind,
 } from '@digitwin/des-core';
 import { connectFlowEdge } from '../flow/flowSync.js';
 
@@ -14,6 +15,7 @@ export type CreatableNodeKind =
   | 'rotaryTable'
   | 'combiner'
   | 'separator'
+  | 'rack'
   | 'sink';
 
 const KIND_PREFIX: Record<CreatableNodeKind, string> = {
@@ -24,6 +26,7 @@ const KIND_PREFIX: Record<CreatableNodeKind, string> = {
   rotaryTable: 'rotary',
   combiner: 'comb',
   separator: 'sep',
+  rack: 'rack',
   sink: 'sink',
 };
 
@@ -35,6 +38,7 @@ const KIND_LABEL: Record<CreatableNodeKind, string> = {
   rotaryTable: 'Rotary Table',
   combiner: 'Combiner',
   separator: 'Separator',
+  rack: 'Storage Rack',
   sink: 'Sink',
 };
 
@@ -131,6 +135,18 @@ function buildNodeByKind(
         flowPosition,
         splitCount: 2,
         processTime: { type: 'constant', value: 3 },
+      };
+    case 'rack':
+      return {
+        id,
+        name,
+        kind: 'rack',
+        pose,
+        flowPosition,
+        bays: 3,
+        levels: 3,
+        slotsPerBay: 2,
+        dwellTime: { type: 'constant', value: 30 },
       };
     case 'sink':
       return {
@@ -239,12 +255,29 @@ export function addResourcePool(
   doc: SimModelDocument,
   name?: string,
   capacity = 1,
+  mobileSpec?: {
+    mobile?: boolean;
+    vehicleKind?: VehicleKind;
+    speed?: number;
+    loadTime?: number;
+    unloadTime?: number;
+  },
 ): SimModelDocument {
-  const id = nextEntityId(doc, 'pool');
+  const id = nextEntityId(doc, mobileSpec?.mobile ? (mobileSpec.vehicleKind ?? 'agv') : 'pool');
   const pool: ResourcePool = {
     id,
     name: name?.trim() || `Resource ${id.split('-').at(-1) ?? '1'}`,
     capacity: Math.max(1, Math.trunc(capacity)),
+    ...(mobileSpec?.mobile
+      ? {
+          mobile: true,
+          vehicleKind: mobileSpec.vehicleKind ?? 'agv',
+          speed: Math.max(0.1, mobileSpec.speed ?? 2.2),
+          loadTime: Math.max(0, mobileSpec.loadTime ?? 2),
+          unloadTime: Math.max(0, mobileSpec.unloadTime ?? 2),
+          pose: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        }
+      : {}),
   };
   return { ...doc, resources: [...doc.resources, pool] };
 }
@@ -252,7 +285,7 @@ export function addResourcePool(
 export function updateResourcePool(
   doc: SimModelDocument,
   poolId: string,
-  patch: Partial<Pick<ResourcePool, 'name' | 'capacity'>>,
+  patch: Partial<Pick<ResourcePool, 'name' | 'capacity' | 'mobile' | 'vehicleKind' | 'speed' | 'loadTime' | 'unloadTime'>>,
 ): SimModelDocument {
   const next: SimModelDocument = {
     ...doc,
@@ -264,6 +297,11 @@ export function updateResourcePool(
         ...(patch.capacity !== undefined
           ? { capacity: Math.max(1, Math.trunc(patch.capacity)) }
           : {}),
+        ...(patch.mobile !== undefined ? { mobile: patch.mobile } : {}),
+        ...(patch.vehicleKind !== undefined ? { vehicleKind: patch.vehicleKind } : {}),
+        ...(patch.speed !== undefined ? { speed: Math.max(0.1, patch.speed) } : {}),
+        ...(patch.loadTime !== undefined ? { loadTime: Math.max(0, patch.loadTime) } : {}),
+        ...(patch.unloadTime !== undefined ? { unloadTime: Math.max(0, patch.unloadTime) } : {}),
       };
     }),
   };
@@ -284,6 +322,12 @@ export function removeResourcePool(doc: SimModelDocument, poolId: string): SimMo
     }
     return node;
   });
-  const next: SimModelDocument = { ...doc, resources, nodes };
+  const edges = doc.edges.map((edge) => {
+    if (edge.transportPoolId !== poolId) return edge;
+    const rest = { ...edge };
+    delete rest.transportPoolId;
+    return rest;
+  });
+  const next: SimModelDocument = { ...doc, resources, nodes, edges };
   return validateModel(next).ok ? next : doc;
 }
