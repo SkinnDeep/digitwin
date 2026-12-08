@@ -25,11 +25,14 @@ export interface ShiftWindow {
   endSec: number;
 }
 
+export type RoutingPolicy = 'firstAvailable' | 'roundRobin' | 'shortestQueue';
+
 export interface SimNodeBase {
   id: string;
   name: string;
   pose: Pose3D;
   flowPosition?: { x: number; y: number };
+  routing?: RoutingPolicy;
   assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
 }
 
@@ -119,6 +122,13 @@ export interface StationKpi {
   wipCount: number;
 }
 
+export interface ResourcePoolKpi {
+  poolId: string;
+  capacity: number;
+  busy: number;
+  utilization: number;
+}
+
 export interface KpiSnapshot {
   simTime: number;
   totalThroughput: number;
@@ -127,4 +137,5 @@ export interface KpiSnapshot {
   meanLeadTime: number;
   leadTimeSamples: number[];
   stations: Record<string, StationKpi>;
+  resources?: Record<string, ResourcePoolKpi>;
 }

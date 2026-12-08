@@ -10,6 +10,8 @@ export type WorkerInboundMessage =
   | { type: 'START'; speed: number; headless?: boolean }
   | { type: 'PAUSE' }
   | { type: 'RESET'; seed?: number }
+  | { type: 'FAST_FORWARD'; durationSec: number }
+  | { type: 'STEP' }
   | ({ type: 'SET_TAG' } & TagWrite);
 
 export type WorkerOutboundMessage =
@@ -95,6 +97,33 @@ export class SimWorkerHost {
           this.resetClock();
           this.flushTagWrites();
           break;
+        case 'FAST_FORWARD': {
+          const engine = this.requireEngine();
+          if (!Number.isFinite(msg.durationSec) || msg.durationSec <= 0) {
+            throw new RangeError('Fast-forward duration must be finite and positive');
+          }
+          this.running = false;
+          engine.runUntil(engine.simTime + msg.durationSec);
+          this.startWallMs = this.elapsedMs;
+          this.startSimTime = engine.simTime;
+          const buffer = this.poseWriter.write(engine.getActiveEntities());
+          this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+          this.postMessage({ type: 'KPI_SNAPSHOT', snapshot: engine.getKpiSnapshot() });
+          this.flushTagWrites();
+          break;
+        }
+        case 'STEP': {
+          const engine = this.requireEngine();
+          this.running = false;
+          engine.step();
+          this.startWallMs = this.elapsedMs;
+          this.startSimTime = engine.simTime;
+          const buffer = this.poseWriter.write(engine.getActiveEntities());
+          this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+          this.postMessage({ type: 'KPI_SNAPSHOT', snapshot: engine.getKpiSnapshot() });
+          this.flushTagWrites();
+          break;
+        }
         case 'SET_TAG':
           if (!this.tags) throw new Error('Load a model before setting tags');
           this.tags.setCommand(msg.nodeId, msg.property, msg.value);

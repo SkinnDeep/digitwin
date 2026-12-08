@@ -2,7 +2,7 @@ import { sampleDistribution, type DistributionSpec } from './distributions.js';
 import { EventQueue, SimClock } from './heap.js';
 import { ReliabilityController } from './reliability.js';
 import { SeededRng } from './rng.js';
-import type { KpiSnapshot, SimModelDocument, SimNode, StationState } from './schema.js';
+import type { KpiSnapshot, ResourcePoolKpi, SimModelDocument, SimNode, StationState } from './schema.js';
 import { StationStatsTracker } from './stats.js';
 import { validateModel } from './validator.js';
 
@@ -32,6 +32,7 @@ interface StationRuntime {
   active?: EntityRuntime;
   generated: number;
   outlets: Array<{ id: string; target: StationRuntime; weight: number }>;
+  routeCursor: number;
   reliability?: ReliabilityController;
   work?: { state: StationState; remaining: number; due?: number; generation: number; finish: () => void };
   belt?: { items: Array<{ entity: EntityRuntime; distance: number }>; updated: number; running: boolean; generation: number; entryEye: boolean; exitEye: boolean };
@@ -49,10 +50,37 @@ interface ResourceRequest {
 
 class ResourcePool {
   private readonly waiting: ResourceRequest[] = [];
-
   private readonly held = new Map<number, number>();
+  private available: number;
+  private busyTime = 0;
+  private lastUpdated = 0;
 
-  constructor(private readonly id: string, private available: number) {}
+  constructor(
+    private readonly id: string,
+    private readonly capacity: number,
+    private readonly nowFn: () => number,
+  ) {
+    this.available = capacity;
+  }
+
+  private recordTime(now: number): void {
+    const dt = now - this.lastUpdated;
+    if (dt > 0) {
+      this.busyTime += (this.capacity - this.available) * dt;
+      this.lastUpdated = now;
+    }
+  }
+
+  snapshot(now: number): ResourcePoolKpi {
+    this.recordTime(now);
+    const busy = this.capacity - this.available;
+    return {
+      poolId: this.id,
+      capacity: this.capacity,
+      busy,
+      utilization: now > 0 && this.capacity > 0 ? this.busyTime / (this.capacity * now) : 0,
+    };
+  }
 
   assertCanRelease(owner: number, quantity: number): void {
     if ((this.held.get(owner) ?? 0) < quantity) {
@@ -76,6 +104,7 @@ class ResourcePool {
 
   release(owner: number, quantity: number): void {
     this.assertCanRelease(owner, quantity);
+    this.recordTime(this.nowFn());
     const remaining = this.held.get(owner)! - quantity;
     if (remaining === 0) this.held.delete(owner);
     else this.held.set(owner, remaining);
@@ -84,6 +113,9 @@ class ResourcePool {
   }
 
   private grantAvailable(): void {
+    if (this.waiting.length > 0 && this.waiting[0].quantity <= this.available) {
+      this.recordTime(this.nowFn());
+    }
     while (this.waiting.length > 0 && this.waiting[0].quantity <= this.available) {
       const request = this.waiting.shift()!;
       this.available -= request.quantity;
@@ -149,7 +181,7 @@ export class SimEngine {
         : undefined;
       this.stations.set(spec.id, {
         spec, rng: stationRng, state: 'idle',
-        waitingUpstream: new Set(), buffer: [], generated: 0, outlets: [],
+        waitingUpstream: new Set(), buffer: [], generated: 0, outlets: [], routeCursor: 0,
       });
     }
     for (const edge of this.doc.edges) {
@@ -160,7 +192,7 @@ export class SimEngine {
       from.next ??= this.stations.get(edge.to)!;
     }
     for (const resource of this.doc.resources) {
-      this.pools.set(resource.id, new ResourcePool(resource.id, resource.capacity));
+      this.pools.set(resource.id, new ResourcePool(resource.id, resource.capacity, () => this.simTime));
     }
     for (const station of this.stations.values()) {
       if (station.spec.kind === 'source' && station.spec.maxEntities !== 0) {
@@ -222,8 +254,19 @@ export class SimEngine {
     this.clock.advanceTo(targetTime);
   }
 
+  getResourceKpis(): Record<string, ResourcePoolKpi> {
+    const out: Record<string, ResourcePoolKpi> = {};
+    for (const [id, pool] of this.pools) {
+      out[id] = pool.snapshot(this.simTime);
+    }
+    return out;
+  }
+
   getKpiSnapshot(): KpiSnapshot {
-    return this.stats.snapshot(this.simTime);
+    const snapshot = this.stats.snapshot(this.simTime);
+    return this.pools.size > 0
+      ? { ...snapshot, resources: this.getResourceKpis() }
+      : snapshot;
   }
 
   getLeadTimeTotals(): { count: number; sum: number } {
@@ -316,29 +359,84 @@ export class SimEngine {
     }
   }
 
+  private wipOf(station: StationRuntime): number {
+    return (
+      station.buffer.length
+      + (station.active ? 1 : 0)
+      + (station.belt?.items.length ?? 0)
+      + (station.pockets?.size ?? 0)
+    );
+  }
+
+  private selectOutlet(station: StationRuntime): StationRuntime | undefined {
+    const { spec, outlets, next } = station;
+    if (spec.kind === 'logic' && spec.logicType === 'Decide') {
+      return next && this.canAccept(next) ? next : undefined;
+    }
+    if (outlets.length <= 1) {
+      return next && this.canAccept(next) ? next : undefined;
+    }
+    const policy = spec.routing ?? 'firstAvailable';
+    const len = outlets.length;
+    if (policy === 'roundRobin') {
+      for (let i = 0; i < len; i++) {
+        const idx = (station.routeCursor + i) % len;
+        if (this.canAccept(outlets[idx].target)) {
+          station.routeCursor = (idx + 1) % len;
+          return outlets[idx].target;
+        }
+      }
+      return undefined;
+    }
+    if (policy === 'shortestQueue') {
+      let best: StationRuntime | undefined;
+      let bestWip = Infinity;
+      for (const outlet of outlets) {
+        if (!this.canAccept(outlet.target)) continue;
+        const wip = this.wipOf(outlet.target);
+        if (wip < bestWip) {
+          bestWip = wip;
+          best = outlet.target;
+        }
+      }
+      return best;
+    }
+    for (const outlet of outlets) {
+      if (this.canAccept(outlet.target)) return outlet.target;
+    }
+    return undefined;
+  }
+
   private transfer(station: StationRuntime): void {
-    const { spec, next } = station;
+    const { spec } = station;
     const last = spec.kind === 'queue' && spec.discipline === 'LIFO';
     const entity = spec.kind === 'queue'
       ? station.buffer[last ? station.buffer.length - 1 : 0]
       : station.blockedOutbound;
     if (!entity) return;
     if (station.belt && !station.belt.running) return;
-    if (!next || !this.canAccept(next)) {
+
+    const target = this.selectOutlet(station);
+    if (!target) {
       this.setState(station, station.reliability && !station.reliability.available ? 'down' : 'blocked');
-      next?.waitingUpstream.add(station);
+      if (spec.kind === 'logic' && spec.logicType === 'Decide') {
+        station.next?.waitingUpstream.add(station);
+      } else {
+        for (const outlet of station.outlets) outlet.target.waitingUpstream.add(station);
+      }
       return;
     }
 
-    if (next.spec.kind === 'logic' && next.spec.logicType === 'ReleaseResource') {
-      const pool = this.pools.get(next.spec.poolId ?? '');
-      if (!pool) throw new Error('Missing resource pool for ' + next.spec.id);
-      pool.assertCanRelease(entity.entityId, next.spec.quantity ?? 1);
+    if (target.spec.kind === 'logic' && target.spec.logicType === 'ReleaseResource') {
+      const pool = this.pools.get(target.spec.poolId ?? '');
+      if (!pool) throw new Error('Missing resource pool for ' + target.spec.id);
+      pool.assertCanRelease(entity.entityId, target.spec.quantity ?? 1);
     }
-    next.waitingUpstream.delete(station);
+    for (const outlet of station.outlets) outlet.target.waitingUpstream.delete(station);
     if (spec.kind === 'queue') {
       if (last) station.buffer.pop();
       else station.buffer.shift();
+      this.positionQueueItems(station);
     } else {
       if (station.belt) {
         this.advanceBelt(station);
@@ -349,7 +447,7 @@ export class SimEngine {
     }
     this.stats.updateWip(spec.id, -1);
     this.stats.recordStationDeparture(spec.id);
-    this.accept(next, entity);
+    this.accept(target, entity);
     for (const waiting of station.waitingUpstream) this.transfers.add(waiting);
 
     if (spec.kind === 'source') {
@@ -386,6 +484,7 @@ export class SimEngine {
     const moved = this.atStation(entity, station);
     if (spec.kind === 'queue') {
       station.buffer.push(moved);
+      this.positionQueueItems(station);
       this.transfers.add(station);
     } else if (spec.kind === 'processor') {
       station.active = moved;
@@ -404,6 +503,7 @@ export class SimEngine {
       this.planBelt(station);
     } else if (station.pockets) {
       station.pockets.set(0, moved);
+      this.positionRotaryPockets(station);
       this.indexTable(station);
     } else {
       this.manufacture(station, moved);
@@ -543,6 +643,54 @@ export class SimEngine {
     finish();
   }
 
+  private positionQueueItems(station: StationRuntime): void {
+    const [x, y, z] = station.spec.pose.position;
+    const ry = station.spec.pose.rotation[1];
+    const cos = Math.cos(ry);
+    const sin = Math.sin(ry);
+    const cols = 4;
+    const rows = 3;
+    const perLayer = cols * rows;
+    for (let i = 0; i < station.buffer.length; i++) {
+      const layer = Math.floor(i / perLayer);
+      const rem = i % perLayer;
+      const col = rem % cols;
+      const row = Math.floor(rem / cols);
+      const lx = (col - 1.5) * 0.34;
+      const lz = (row - 1) * 0.28;
+      const ly = layer * 0.2;
+      const wx = x + lx * cos + lz * sin;
+      const wz = z - lx * sin + lz * cos;
+      const current = station.buffer[i]!;
+      const updated: EntityRuntime = {
+        ...current,
+        position: [wx, y + ly, wz],
+        rotation: station.spec.pose.rotation,
+      };
+      station.buffer[i] = updated;
+      this.activeEntities.set(updated.entityId, updated);
+    }
+  }
+
+  private positionRotaryPockets(station: StationRuntime): void {
+    const spec = station.spec;
+    if (spec.kind !== 'rotaryTable' || !station.pockets) return;
+    const [x, y, z] = spec.pose.position;
+    const ry = spec.pose.rotation[1];
+    const radius = 0.83;
+    const count = Math.max(1, spec.stations);
+    for (const [pocket, item] of station.pockets) {
+      const angle = ry + (2 * Math.PI * pocket) / count;
+      const updated: EntityRuntime = {
+        ...item,
+        position: [x + radius * Math.cos(angle), y + 0.055, z + radius * Math.sin(angle)],
+        rotation: [0, -angle, 0],
+      };
+      station.pockets.set(pocket, updated);
+      this.activeEntities.set(updated.entityId, updated);
+    }
+  }
+
   private indexTable(station: StationRuntime): void {
     const spec = station.spec;
     if (spec.kind !== 'rotaryTable' || station.indexing || station.blockedOutbound) return;
@@ -564,6 +712,7 @@ export class SimEngine {
         else shifted.set(pocket + 1, item);
       }
       station.pockets = shifted;
+      this.positionRotaryPockets(station);
       this.wakeUpstream(station);
       this.indexTable(station);
     });
