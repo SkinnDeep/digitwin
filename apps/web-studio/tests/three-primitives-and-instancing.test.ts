@@ -41,3 +41,29 @@ it('distinguishes blocked, down, and high utilization from normal operation', ()
   colors.push(computeBottleneckColor(0.95, 'processing'));
   expect(new Set(colors).size).toBe(4);
 });
+
+it('builds distinct finite geometries for combiner, separator, and logic nodes and tints instances by stateCode', () => {
+  const extraNodes = [
+    { id: 'comb', name: 'Combiner', kind: 'combiner' as const, batchSize: 4, processTime: { type: 'constant' as const, value: 2 }, pose: { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] } },
+    { id: 'sep', name: 'Separator', kind: 'separator' as const, splitCount: 2, processTime: { type: 'constant' as const, value: 2 }, pose: { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] } },
+    { id: 'log', name: 'Decide', kind: 'logic' as const, logicType: 'Decide' as const, pose: { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] } },
+  ];
+  for (const node of extraNodes) {
+    const geom = buildProceduralNodeGeometry(node);
+    expect(geom.getAttribute('position').count).toBeGreaterThan(0);
+    expect(geom.getAttribute('color').count).toBe(geom.getAttribute('position').count);
+    geom.dispose();
+  }
+
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 4);
+  const data = new Float32Array([
+    1, 0, 0, 0, 0, 0, 0, 1, // processing
+    2, 1, 0, 0, 0, 0, 0, 4, // down
+  ]);
+  expect(applyPoseBufferToInstancedMesh(mesh, data, 4)).toBe(2);
+  const c0 = new THREE.Color();
+  const c1 = new THREE.Color();
+  mesh.getColorAt(0, c0);
+  mesh.getColorAt(1, c1);
+  expect(c0.getHex()).not.toBe(c1.getHex());
+});

@@ -6,6 +6,7 @@ const paint = '#7396a2';
 const steel = '#b9c7cb';
 const frame = '#485c64';
 const rubber = '#344247';
+const amber = '#d97706';
 
 // The simulation's local y=0 is the material transfer plane.
 function equipment() {
@@ -67,6 +68,21 @@ export function buildProceduralNodeGeometry(node: SimNode): THREE.BufferGeometry
     for (const x of [-0.66, 0.66]) box(0.055, 0.84, 0.055, x, 0.33, -0.51, frame);
     for (let i = 0; i <= 5; i++) box(1.32, 0.018, 0.02, 0, i * 0.14, -0.51, steel);
     for (let i = -4; i <= 4; i++) box(0.014, 0.7, 0.02, i * 0.14, 0.35, -0.51, steel);
+  } else if (node.kind === 'combiner') {
+    box(1.5, 0.68, 1.15, 0, -0.52, 0, paint);
+    box(1.56, 0.12, 1.2, 0, -0.12, 0, steel);
+    for (const z of [-0.52, 0.52]) box(0.11, 0.92, 0.11, 0, 0.38, z, frame);
+    box(0.24, 0.16, 1.18, 0, 0.88, 0, frame);
+    box(0.45, 0.14, 0.55, 0, 0.64, 0, amber);
+  } else if (node.kind === 'separator') {
+    box(1.48, 0.68, 1.25, 0, -0.52, 0, paint);
+    box(1.54, 0.12, 1.3, 0, -0.12, 0, steel);
+    box(0.5, 0.18, 0.14, 0.18, 0.03, 0, frame);
+    for (const z of [-0.36, 0.36]) box(0.95, 0.08, 0.06, 0.25, -0.01, z, steel);
+  } else if (node.kind === 'logic') {
+    cylinder(0.15, 0.12, 0, -0.82, 0, frame);
+    box(0.18, 0.72, 0.18, 0, -0.42, 0, paint);
+    box(0.24, 0.14, 0.24, 0, 0.02, 0, amber);
   } else {
     const width = node.kind === 'queue' ? 1.8 : 0.9;
     box(width, 0.72, 0.9, 0, -0.51, 0, paint);
@@ -107,6 +123,15 @@ export function computeBottleneckColor(utilization: number, state: StationState)
   return '#ffffff';
 }
 
+const INSTANCE_STATE_COLORS = [
+  new THREE.Color('#d9a664'), // 0: idle
+  new THREE.Color('#e0b052'), // 1: processing
+  new THREE.Color('#e67339'), // 2: blocked
+  new THREE.Color('#c7a96b'), // 3: starved
+  new THREE.Color('#c94040'), // 4: down
+  new THREE.Color('#4d86ba'), // 5: setup
+] as const;
+
 const transform = new THREE.Object3D();
 
 export function applyPoseBufferToInstancedMesh(mesh: THREE.InstancedMesh, buffer: Float32Array, maxCapacity: number): number {
@@ -117,8 +142,12 @@ export function applyPoseBufferToInstancedMesh(mesh: THREE.InstancedMesh, buffer
     transform.rotation.set(buffer[off + 4]!, buffer[off + 5]!, buffer[off + 6]!);
     transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
+    const code = Math.round(buffer[off + 7] ?? 0);
+    const tint = INSTANCE_STATE_COLORS[code] ?? INSTANCE_STATE_COLORS[0];
+    mesh.setColorAt(i, tint);
   }
   mesh.count = count;
   mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   return count;
 }
