@@ -4,22 +4,55 @@ import { createManufacturingWorkcellModel } from '../templates/manufacturingWork
 
 export type PlayState = 'idle' | 'running' | 'paused';
 
+export interface KpiHistoryPoint {
+  simTime: number;
+  throughput: number;
+  wip: number;
+  oee: number;
+  meanLeadTime: number;
+}
+
+const MAX_HISTORY = 240;
+const MAX_UNDO = 40;
+
 export interface StudioState {
   document: SimModelDocument;
   documentLoadRevision: number;
   modelRevision: number;
   selectedNodeId: string | null;
   kpiSnapshot: KpiSnapshot | null;
+  kpiHistory: KpiHistoryPoint[];
+  past: SimModelDocument[];
+  future: SimModelDocument[];
   playState: PlayState;
   speed: number;
   loadDocument(document: SimModelDocument): void;
   editDocument(edit: (document: SimModelDocument) => SimModelDocument, kind?: 'model' | 'layout'): void;
+  undo(): void;
+  redo(): void;
   setSelectedNode(nodeId: string | null): void;
   applyKpiSnapshot(snapshot: KpiSnapshot): void;
+  resetKpi(): void;
   setPlayState(playState: PlayState): void;
   setSpeed(speed: number): void;
   exportJson(): string;
   importJson(json: string): void;
+}
+
+function appendHistory(history: KpiHistoryPoint[], snapshot: KpiSnapshot): KpiHistoryPoint[] {
+  const point: KpiHistoryPoint = {
+    simTime: Number(snapshot.simTime.toFixed(2)),
+    throughput: snapshot.totalThroughput,
+    wip: snapshot.totalWip,
+    oee: Number((snapshot.oee * 100).toFixed(2)),
+    meanLeadTime: Number(snapshot.meanLeadTime.toFixed(2)),
+  };
+  const last = history.at(-1);
+  if (last && point.simTime <= last.simTime) {
+    return history;
+  }
+  const next = [...history, point];
+  return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
 }
 
 export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<StudioState>((set, get) => ({
@@ -28,27 +61,87 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
   modelRevision: 0,
   selectedNodeId: null,
   kpiSnapshot: null,
+  kpiHistory: [],
+  past: [],
+  future: [],
   playState: 'idle',
   speed: 1,
-  loadDocument: (document) => set(state => ({
+  loadDocument: (document) => set((state) => ({
     documentLoadRevision: state.documentLoadRevision + 1,
     modelRevision: state.modelRevision + 1,
     document,
     selectedNodeId: null,
     kpiSnapshot: null,
+    kpiHistory: [],
+    past: [],
+    future: [],
     playState: 'idle',
   })),
   editDocument: (edit, kind = 'model') => set((state) => {
     const document = edit(state.document);
     if (document === state.document) return state;
-    if (kind === 'layout') return { document };
+    const past = [...state.past, state.document];
+    const cappedPast = past.length > MAX_UNDO ? past.slice(past.length - MAX_UNDO) : past;
+    if (kind === 'layout') return { document, past: cappedPast, future: [] };
 
-    const selectedNodeId = document.nodes.some(node => node.id === state.selectedNodeId)
-      ? state.selectedNodeId : null;
-    return { document, modelRevision: state.modelRevision + 1, selectedNodeId, kpiSnapshot: null, playState: 'idle' };
+    const selectedNodeId = document.nodes.some((node) => node.id === state.selectedNodeId)
+      ? state.selectedNodeId
+      : null;
+    return {
+      document,
+      modelRevision: state.modelRevision + 1,
+      selectedNodeId,
+      kpiSnapshot: null,
+      kpiHistory: [],
+      past: cappedPast,
+      future: [],
+      playState: 'idle',
+    };
+  }),
+  undo: () => set((state) => {
+    if (state.past.length === 0) return state;
+    const previous = state.past[state.past.length - 1]!;
+    const past = state.past.slice(0, -1);
+    const future = [state.document, ...state.future].slice(0, MAX_UNDO);
+    const selectedNodeId = previous.nodes.some((node) => node.id === state.selectedNodeId)
+      ? state.selectedNodeId
+      : null;
+    return {
+      document: previous,
+      modelRevision: state.modelRevision + 1,
+      selectedNodeId,
+      kpiSnapshot: null,
+      kpiHistory: [],
+      past,
+      future,
+      playState: 'idle',
+    };
+  }),
+  redo: () => set((state) => {
+    if (state.future.length === 0) return state;
+    const next = state.future[0]!;
+    const future = state.future.slice(1);
+    const past = [...state.past, state.document].slice(-MAX_UNDO);
+    const selectedNodeId = next.nodes.some((node) => node.id === state.selectedNodeId)
+      ? state.selectedNodeId
+      : null;
+    return {
+      document: next,
+      modelRevision: state.modelRevision + 1,
+      selectedNodeId,
+      kpiSnapshot: null,
+      kpiHistory: [],
+      past,
+      future,
+      playState: 'idle',
+    };
   }),
   setSelectedNode: (selectedNodeId) => set({ selectedNodeId }),
-  applyKpiSnapshot: (kpiSnapshot) => set({ kpiSnapshot }),
+  applyKpiSnapshot: (kpiSnapshot) => set((state) => ({
+    kpiSnapshot,
+    kpiHistory: appendHistory(state.kpiHistory, kpiSnapshot),
+  })),
+  resetKpi: () => set({ kpiSnapshot: null, kpiHistory: [] }),
   setPlayState: (playState) => set({ playState }),
   setSpeed: (speed) => set({ speed }),
   exportJson: () => JSON.stringify(get().document, null, 2),

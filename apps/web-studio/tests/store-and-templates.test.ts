@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { SimEngine, validateModel } from '@digitwin/des-core';
+import { useStudioStore } from '../src/state/studioStore.js';
+import { MODEL_TEMPLATES } from '../src/templates/modelLibrary.js';
+
+describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
+  it('validates all templates and produces non-zero throughput over an 8h shift', () => {
+    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(4);
+    for (const template of MODEL_TEMPLATES) {
+      const doc = template.create();
+      const validation = validateModel(doc);
+      expect(validation.ok).toBe(true);
+      const engine = new SimEngine(doc);
+      engine.runUntil(28_800);
+      expect(engine.getKpiSnapshot().totalThroughput).toBeGreaterThan(0);
+    }
+  });
+
+  it('supports undo/redo across editDocument and clears KPI history on resetKpi', () => {
+    const initial = MODEL_TEMPLATES[0]!.create();
+    useStudioStore.getState().loadDocument(initial);
+    expect(useStudioStore.getState().past).toHaveLength(0);
+
+    useStudioStore.getState().editDocument((doc) => ({
+      ...doc,
+      metadata: { ...doc.metadata, name: 'Edited Workcell' },
+    }));
+    expect(useStudioStore.getState().document.metadata.name).toBe('Edited Workcell');
+    expect(useStudioStore.getState().past).toHaveLength(1);
+
+    useStudioStore.getState().undo();
+    expect(useStudioStore.getState().document.metadata.name).toBe(initial.metadata.name);
+    expect(useStudioStore.getState().future).toHaveLength(1);
+
+    useStudioStore.getState().redo();
+    expect(useStudioStore.getState().document.metadata.name).toBe('Edited Workcell');
+
+    const engine = new SimEngine(initial);
+    engine.runUntil(100);
+    useStudioStore.getState().applyKpiSnapshot(engine.getKpiSnapshot());
+    expect(useStudioStore.getState().kpiHistory).toHaveLength(1);
+
+    useStudioStore.getState().resetKpi();
+    expect(useStudioStore.getState().kpiSnapshot).toBeNull();
+    expect(useStudioStore.getState().kpiHistory).toHaveLength(0);
+  });
+});
