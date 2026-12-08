@@ -4,6 +4,8 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -23,7 +25,12 @@ const STATE_COLORS = {
 
 export const DashboardPanel: React.FC = () => {
   const kpiSnapshot = useStudioStore((state) => state.kpiSnapshot);
+  const kpiHistory = useStudioStore((state) => state.kpiHistory);
   const modelName = useStudioStore((state) => state.document.metadata.name);
+  const nodes = useStudioStore((state) => state.document.nodes);
+  const setSelectedNode = useStudioStore((state) => state.setSelectedNode);
+
+  const nodeNames = useMemo(() => new Map(nodes.map((n) => [n.id, n.name])), [nodes]);
 
   const stationStateRows = useMemo(() => {
     if (!kpiSnapshot) return [];
@@ -38,8 +45,26 @@ export const DashboardPanel: React.FC = () => {
     }));
   }, [kpiSnapshot]);
 
+  const bottleneckRows = useMemo(() => {
+    if (!kpiSnapshot) return [];
+    const total = Math.max(1e-6, kpiSnapshot.simTime);
+    return Object.values(kpiSnapshot.stations)
+      .map((station) => ({
+        ...station,
+        name: nodeNames.get(station.nodeId) ?? station.nodeId,
+        blockedPct: kpiSnapshot.simTime > 0 ? (station.stateDurations.blocked / total) * 100 : 0,
+        downPct: kpiSnapshot.simTime > 0 ? (station.stateDurations.down / total) * 100 : 0,
+      }))
+      .sort((a, b) => b.utilization - a.utilization);
+  }, [kpiSnapshot, nodeNames]);
+
   const histogramRows = useMemo(
     () => (kpiSnapshot ? buildLeadTimeHistogram(kpiSnapshot.leadTimeSamples, 8) : []),
+    [kpiSnapshot],
+  );
+
+  const resourceRows = useMemo(
+    () => (kpiSnapshot?.resources ? Object.values(kpiSnapshot.resources) : []),
     [kpiSnapshot],
   );
 
@@ -97,50 +122,132 @@ export const DashboardPanel: React.FC = () => {
 
       {!kpiSnapshot ? (
         <p className="dt-empty-copy">
-          Run or fast-forward the simulation to populate station utilization and lead-time charts.
+          Run or fast-forward the simulation to populate station utilization, bottleneck rankings, and lead-time charts.
         </p>
       ) : (
         <>
+          {kpiHistory.length >= 2 && (
+            <div className="dt-chart-block">
+              <h3 className="dt-chart-title">Throughput &amp; WIP Over Time</h3>
+              <div className="dt-chart-box">
+                <ResponsiveContainer width="100%" height={140}>
+                  <LineChart data={kpiHistory} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
+                    <XAxis dataKey="simTime" tick={{ fontSize: 10, fill: '#222b35' }} />
+                    <YAxis tick={{ fontSize: 10, fill: '#222b35' }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Line type="monotone" dataKey="throughput" stroke="#2c4a6b" dot={false} strokeWidth={2} />
+                    <Line type="monotone" dataKey="wip" stroke="#d97706" dot={false} strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
 
-      <div className="dt-chart-block">
-        <h3 className="dt-chart-title">Station State Durations (s)</h3>
-        <div className="dt-chart-box">
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={stationStateRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
-              <XAxis dataKey="nodeId" tick={{ fontSize: 11, fill: '#222b35' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#222b35' }} />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="processing" stackId="state" fill={STATE_COLORS.processing} />
-              <Bar dataKey="idle" stackId="state" fill={STATE_COLORS.idle} />
-              <Bar dataKey="blocked" stackId="state" fill={STATE_COLORS.blocked} />
-              <Bar dataKey="starved" stackId="state" fill={STATE_COLORS.starved} />
-              <Bar dataKey="down" stackId="state" fill={STATE_COLORS.down} />
-              <Bar dataKey="setup" stackId="state" fill={STATE_COLORS.setup} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      <div className="dt-chart-block">
-        <h3 className="dt-chart-title">Lead Time Distribution (s)</h3>
-        {histogramRows.length === 0 ? (
-          <p className="dt-empty-copy">No completed parts recorded yet.</p>
-        ) : (
-          <div className="dt-chart-box">
-            <ResponsiveContainer width="100%" height={150}>
-              <BarChart data={histogramRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
-                <XAxis dataKey="bin" tick={{ fontSize: 10, fill: '#222b35' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#222b35' }} />
-                <Tooltip />
-                <Bar dataKey="count" fill="#2c4a6b" />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="dt-chart-block">
+            <h3 className="dt-chart-title">Bottleneck &amp; Station KPIs (click row to select)</h3>
+            <div className="dt-table-wrap">
+              <table className="dt-table">
+                <thead>
+                  <tr>
+                    <th>Station</th>
+                    <th>State</th>
+                    <th>Util %</th>
+                    <th>Blk %</th>
+                    <th>Down %</th>
+                    <th>WIP</th>
+                    <th>Out</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bottleneckRows.map((row) => (
+                    <tr
+                      key={row.nodeId}
+                      className="dt-table-clickable"
+                      onClick={() => setSelectedNode(row.nodeId)}
+                    >
+                      <td>{row.name}</td>
+                      <td>{row.state}</td>
+                      <td>{(row.utilization * 100).toFixed(1)}%</td>
+                      <td>{row.blockedPct.toFixed(1)}%</td>
+                      <td>{row.downPct.toFixed(1)}%</td>
+                      <td>{row.wipCount}</td>
+                      <td>{row.throughputCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        )}
-      </div>
+
+          {resourceRows.length > 0 && (
+            <div className="dt-chart-block">
+              <h3 className="dt-chart-title">Resource Pools</h3>
+              <div className="dt-table-wrap">
+                <table className="dt-table">
+                  <thead>
+                    <tr>
+                      <th>Pool</th>
+                      <th>Busy</th>
+                      <th>Cap</th>
+                      <th>Util %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resourceRows.map((pool) => (
+                      <tr key={pool.poolId}>
+                        <td>{pool.poolId}</td>
+                        <td>{pool.busy}</td>
+                        <td>{pool.capacity}</td>
+                        <td>{(pool.utilization * 100).toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="dt-chart-block">
+            <h3 className="dt-chart-title">Station State Durations (s)</h3>
+            <div className="dt-chart-box">
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={stationStateRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
+                  <XAxis dataKey="nodeId" tick={{ fontSize: 11, fill: '#222b35' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#222b35' }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="processing" stackId="state" fill={STATE_COLORS.processing} />
+                  <Bar dataKey="idle" stackId="state" fill={STATE_COLORS.idle} />
+                  <Bar dataKey="blocked" stackId="state" fill={STATE_COLORS.blocked} />
+                  <Bar dataKey="starved" stackId="state" fill={STATE_COLORS.starved} />
+                  <Bar dataKey="down" stackId="state" fill={STATE_COLORS.down} />
+                  <Bar dataKey="setup" stackId="state" fill={STATE_COLORS.setup} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="dt-chart-block">
+            <h3 className="dt-chart-title">Lead Time Distribution (s)</h3>
+            {histogramRows.length === 0 ? (
+              <p className="dt-empty-copy">No completed parts recorded yet.</p>
+            ) : (
+              <div className="dt-chart-box">
+                <ResponsiveContainer width="100%" height={150}>
+                  <BarChart data={histogramRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
+                    <XAxis dataKey="bin" tick={{ fontSize: 10, fill: '#222b35' }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#222b35' }} />
+                    <Tooltip />
+                    <Bar dataKey="count" fill="#2c4a6b" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
         </>
       )}
     </section>

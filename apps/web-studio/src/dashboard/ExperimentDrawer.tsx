@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   runExperiment,
   type ExperimentConfig,
   type ExperimentResult,
@@ -9,6 +18,11 @@ import {
 import { useStudioStore } from '../state/studioStore.js';
 import type { ExperimentWorkerRequest, ExperimentWorkerResponse } from '../workers/experiment.worker.js';
 import { downloadCsvFile, exportKpiToCsv } from './exporters.js';
+import {
+  applyScenarioToDocument,
+  type ExperimentScenario,
+  type ScenarioOverride,
+} from './scenarios.js';
 
 const EMPTY_KPI_SNAPSHOT: KpiSnapshot = {
   simTime: 0,
@@ -79,6 +93,13 @@ export const ExperimentDrawer: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExperimentResult | null>(null);
 
+  const [scenarios, setScenarios] = useState<ExperimentScenario[]>([]);
+  const [overrideKind, setOverrideKind] = useState<ScenarioOverride['kind']>('processTimeScale');
+  const [overrideTarget, setOverrideTarget] = useState('');
+  const [overrideValue, setOverrideValue] = useState(0.8);
+  const [scenarioName, setScenarioName] = useState('Faster Cycle (0.8x)');
+  const [scenarioResults, setScenarioResults] = useState<Array<{ name: string; result: ExperimentResult }>>([]);
+
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
 
@@ -89,18 +110,36 @@ export const ExperimentDrawer: React.FC = () => {
     };
   }, []);
 
+  const targetChoices = (() => {
+    if (overrideKind === 'resourceCapacity') {
+      return document.resources.map((r) => ({ id: r.id, label: `${r.name} (cap ${r.capacity})` }));
+    }
+    if (overrideKind === 'conveyorSpeed') {
+      return document.nodes.filter((n) => n.kind === 'conveyor').map((n) => ({ id: n.id, label: n.name }));
+    }
+    if (overrideKind === 'queueCapacity') {
+      return document.nodes.filter((n) => n.kind === 'queue').map((n) => ({ id: n.id, label: n.name }));
+    }
+    return document.nodes
+      .filter((n) => n.kind === 'processor' || n.kind === 'combiner' || n.kind === 'separator')
+      .map((n) => ({ id: n.id, label: n.name }));
+  })();
+  const resolvedTarget = targetChoices.find((c) => c.id === overrideTarget)?.id ?? targetChoices[0]?.id ?? '';
+
+  const buildConfig = (): ExperimentConfig => ({
+    id: defaultConfig?.id ?? 'exp-1',
+    name: defaultConfig?.name ?? 'Monte Carlo Run',
+    replications: Math.max(1, Math.floor(replications)),
+    warmupDuration: Math.max(0, warmupDuration),
+    runDuration: Math.max(1, runDuration),
+    baseSeed: baseSeed >>> 0,
+  });
+
   const handleRun = async (event: React.FormEvent) => {
     event.preventDefault();
     setRunning(true);
     setError(null);
-    const config: ExperimentConfig = {
-      id: defaultConfig?.id ?? 'exp-1',
-      name: defaultConfig?.name ?? 'Monte Carlo Run',
-      replications: Math.max(1, Math.floor(replications)),
-      warmupDuration: Math.max(0, warmupDuration),
-      runDuration: Math.max(1, runDuration),
-      baseSeed: baseSeed >>> 0,
-    };
+    const config = buildConfig();
 
     try {
       const next = await runExperimentInWorker(workerRef, requestIdRef, document, config);
@@ -112,10 +151,51 @@ export const ExperimentDrawer: React.FC = () => {
     }
   };
 
+  const handleAddScenario = () => {
+    if (!resolvedTarget || !Number.isFinite(overrideValue) || overrideValue <= 0) return;
+    setScenarios((prev) => [
+      ...prev,
+      {
+        id: `scen-${prev.length + 1}`,
+        name: scenarioName.trim() || `Scenario ${prev.length + 1}`,
+        overrides: [{ kind: overrideKind, targetId: resolvedTarget, value: overrideValue }],
+      },
+    ]);
+  };
+
+  const handleCompareScenarios = async () => {
+    setRunning(true);
+    setError(null);
+    const config = buildConfig();
+    try {
+      const baseline = await runExperimentInWorker(workerRef, requestIdRef, document, config);
+      const compared: Array<{ name: string; result: ExperimentResult }> = [
+        { name: 'Baseline', result: baseline },
+      ];
+      for (const scenario of scenarios) {
+        const modDoc = applyScenarioToDocument(document, scenario);
+        const res = await runExperimentInWorker(workerRef, requestIdRef, modDoc, {
+          ...config,
+          id: scenario.id,
+          name: scenario.name,
+        });
+        compared.push({ name: scenario.name, result: res });
+      }
+      setScenarioResults(compared);
+      setResult(baseline);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const handleExport = () => {
     if (!result) return;
     downloadCsvFile('digitwin-experiment.csv', exportKpiToCsv(kpiSnapshot ?? EMPTY_KPI_SNAPSHOT, result));
   };
+
+  const baselineMean = scenarioResults[0]?.result.summary.throughput.mean ?? 0;
 
   return (
     <section aria-label="Monte Carlo Experimenter" className="dt-panel dt-experimenter">
@@ -171,10 +251,142 @@ export const ExperimentDrawer: React.FC = () => {
         </button>
       </form>
 
+      <div className="dt-chart-block">
+        <h3 className="dt-chart-title">What-If Scenario Comparison</h3>
+        <div className="dt-exp-form">
+          <label className="dt-field">
+            <span>Scenario Name</span>
+            <input value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} />
+          </label>
+          <label className="dt-field">
+            <span>Parameter</span>
+            <select
+              className="dt-select"
+              value={overrideKind}
+              onChange={(e) => setOverrideKind(e.target.value as ScenarioOverride['kind'])}
+            >
+              <option value="processTimeScale">Process Time Scale (x)</option>
+              <option value="resourceCapacity">Resource Capacity</option>
+              <option value="conveyorSpeed">Conveyor Speed (m/s)</option>
+              <option value="queueCapacity">Queue Capacity</option>
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>Target</span>
+            <select
+              className="dt-select"
+              value={resolvedTarget}
+              onChange={(e) => setOverrideTarget(e.target.value)}
+            >
+              {targetChoices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>Value</span>
+            <input
+              type="number"
+              step={0.1}
+              min={0.05}
+              value={overrideValue}
+              onChange={(e) => setOverrideValue(Number(e.target.value))}
+            />
+          </label>
+          <button type="button" className="dt-btn" disabled={!resolvedTarget} onClick={handleAddScenario}>
+            + Add Scenario
+          </button>
+          <button
+            type="button"
+            className="dt-btn dt-btn-primary"
+            disabled={running || scenarios.length === 0}
+            onClick={handleCompareScenarios}
+          >
+            Compare All ({scenarios.length + 1})
+          </button>
+        </div>
+
+        {scenarios.length > 0 && (
+          <div className="dt-scenario-list">
+            {scenarios.map((s) => (
+              <div key={s.id} className="dt-edge-row">
+                <span>
+                  {s.name}: {s.overrides[0]?.kind}({s.overrides[0]?.targetId}) = {s.overrides[0]?.value}
+                </span>
+                <button
+                  type="button"
+                  className="dt-btn"
+                  onClick={() => setScenarios((prev) => prev.filter((item) => item.id !== s.id))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {error && (
         <p role="alert" className="dt-error-copy">
           {error}
         </p>
+      )}
+
+      {scenarioResults.length > 0 && (
+        <div className="dt-chart-block">
+          <h3 className="dt-chart-title">Scenario Throughput Comparison</h3>
+          <div className="dt-chart-box">
+            <ResponsiveContainer width="100%" height={150}>
+              <BarChart
+                data={scenarioResults.map((entry) => ({
+                  name: entry.name,
+                  throughput: Number(entry.result.summary.throughput.mean.toFixed(1)),
+                }))}
+                margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#d0d6dc" />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#222b35' }} />
+                <YAxis tick={{ fontSize: 10, fill: '#222b35' }} />
+                <Tooltip />
+                <Bar dataKey="throughput" fill="#d97706" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="dt-table-wrap" style={{ marginTop: 6 }}>
+            <table className="dt-table">
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>Mean Out</th>
+                  <th>95% CI</th>
+                  <th>Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scenarioResults.map((entry, idx) => {
+                  const mean = entry.result.summary.throughput.mean;
+                  const deltaPct =
+                    idx === 0 || baselineMean <= 0
+                      ? 0
+                      : ((mean - baselineMean) / baselineMean) * 100;
+                  return (
+                    <tr key={entry.name + idx}>
+                      <td>{entry.name}</td>
+                      <td>{mean.toFixed(1)}</td>
+                      <td>
+                        [{entry.result.summary.throughput.ci95Low.toFixed(1)},{' '}
+                        {entry.result.summary.throughput.ci95High.toFixed(1)}]
+                      </td>
+                      <td>{idx === 0 ? '—' : `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {result && (
