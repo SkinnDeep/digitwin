@@ -18,6 +18,7 @@ export {
   type ExtractedStationKind,
 } from './layoutExtractor.js';
 export {
+  buildCalibratedDocument,
   computeMetricScale,
   layoutToSimNodes,
   type MetricScale,

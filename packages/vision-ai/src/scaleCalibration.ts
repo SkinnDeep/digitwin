@@ -1,4 +1,4 @@
-import type { SimEdge, SimNode } from '@digitwin/des-core';
+import { validateModel, type SimEdge, type SimModelDocument, type SimNode } from '@digitwin/des-core';
 import type { ExtractedLayout, ExtractedStation } from './layoutExtractor.js';
 
 export interface NormPoint {
@@ -106,11 +106,49 @@ export function layoutToSimNodes(
   scale: MetricScale,
 ): { nodes: SimNode[]; edges: SimEdge[] } {
   const nodes = layout.stations.map((station) => stationToSimNode(station, scale));
-  const edges: SimEdge[] = layout.connections.map((conn, idx) => ({
-    id: `edge-${idx + 1}`,
-    kind: 'material',
-    from: conn.from,
-    to: conn.to,
-  }));
+  const usedIds = new Set(nodes.map((n) => n.id));
+  const edges: SimEdge[] = [];
+  let edgeSeq = 1;
+  for (const conn of layout.connections) {
+    while (usedIds.has(`flow-edge-${edgeSeq}`)) edgeSeq++;
+    const id = `flow-edge-${edgeSeq++}`;
+    usedIds.add(id);
+    edges.push({
+      id,
+      kind: 'material',
+      from: conn.from,
+      to: conn.to,
+    });
+  }
   return { nodes, edges };
+}
+
+export function buildCalibratedDocument(
+  layout: ExtractedLayout,
+  scale: MetricScale,
+  name = 'Calibrated Floorplan',
+): SimModelDocument {
+  const { nodes, edges } = layoutToSimNodes(layout, scale);
+  let activeEdges = [...edges];
+  const makeDoc = (): SimModelDocument => ({
+    schemaVersion: '1.0.0',
+    metadata: { name: name.trim() || 'Calibrated Floorplan', units: 'meters', seed: 1 },
+    nodes,
+    edges: activeEdges,
+    resources: [],
+    plcTags: [],
+    experiments: [],
+  });
+
+  let doc = makeDoc();
+  let check = validateModel(doc);
+  while (!check.ok && activeEdges.length > 0) {
+    activeEdges = activeEdges.slice(0, -1);
+    doc = makeDoc();
+    check = validateModel(doc);
+  }
+  if (!check.ok) {
+    throw new Error(check.errors.join('\n'));
+  }
+  return check.value;
 }

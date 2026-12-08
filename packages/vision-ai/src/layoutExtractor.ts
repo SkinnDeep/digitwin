@@ -117,6 +117,7 @@ export function parseAndSanitizeLayoutJson(rawText: string): ExtractedLayout {
   }
 
   const connections: Array<{ from: string; to: string }> = [];
+  const seenEdges = new Set<string>();
   const rawConnections = Array.isArray(obj.connections) ? obj.connections : [];
   for (const rawEdge of rawConnections) {
     if (!rawEdge || typeof rawEdge !== 'object') continue;
@@ -127,6 +128,16 @@ export function parseAndSanitizeLayoutJson(rawText: string): ExtractedLayout {
       warnings.push(`Dropped dangling connection '${from}' -> '${to}'.`);
       continue;
     }
+    if (from === to) {
+      warnings.push(`Dropped self-loop connection '${from}' -> '${to}'.`);
+      continue;
+    }
+    const edgeKey = `${from}\u0000${to}`;
+    if (seenEdges.has(edgeKey)) {
+      warnings.push(`Dropped duplicate connection '${from}' -> '${to}'.`);
+      continue;
+    }
+    seenEdges.add(edgeKey);
     connections.push({ from, to });
   }
 

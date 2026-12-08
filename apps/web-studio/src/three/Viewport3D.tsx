@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { Canvas, createPortal, useFrame, useThree } from '@react-three/fiber';
 import { Bounds, Grid, Html, Line, OrbitControls, TransformControls } from '@react-three/drei';
 import type { Pose3D, SimNode, StationState } from '@digitwin/des-core';
-import { BufferAttribute, BufferGeometry, Color, type Group, type Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Color, TextureLoader, type Group, type Mesh, type Texture } from 'three';
 import type { TessellatedMeshPayload } from '../cad/stepValidation.js';
 import { connectFlowEdge } from '../flow/flowSync.js';
 import type { PoseBufferStore } from '../state/poseBufferStore.js';
-import { useStudioStore } from '../state/studioStore.js';
+import { useStudioStore, type FloorOverlay } from '../state/studioStore.js';
 import { buildProceduralNodeGeometry, buildRobotArmGeometry, computeBottleneckColor } from './proceduralPrimitives.js';
 import { WorkpieceInstances } from './WorkpieceInstances.js';
 
@@ -217,6 +217,45 @@ function RobotArm({ resourceId, pose }: { resourceId: string; pose: Pose3D }) {
   );
 }
 
+function FloorplanDecal({ overlay }: { overlay: FloorOverlay }) {
+  const invalidate = useThree((state) => state.invalidate);
+  const [texture, setTexture] = useState<Texture | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let loaded: Texture | null = null;
+    const loader = new TextureLoader();
+    loader.load(
+      overlay.url,
+      (tex) => {
+        if (!active) {
+          tex.dispose();
+          return;
+        }
+        loaded = tex;
+        setTexture(tex);
+        invalidate();
+      },
+      undefined,
+      () => {
+        if (active) setTexture(null);
+      },
+    );
+    return () => {
+      active = false;
+      loaded?.dispose();
+    };
+  }, [overlay.url, invalidate]);
+
+  if (!overlay.visible || !texture) return null;
+  return (
+    <mesh position={[0, -0.87, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={false}>
+      <planeGeometry args={[overlay.widthMeters, overlay.heightMeters]} />
+      <meshBasicMaterial map={texture} transparent opacity={0.78} depthWrite={false} />
+    </mesh>
+  );
+}
+
 function ImportedMesh({ data }: { data: TessellatedMeshPayload }) {
   const geometry = useMemo(() => {
     const result = new BufferGeometry();
@@ -271,6 +310,8 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: Tessellate
   const document = useStudioStore((state) => state.document);
   const loadRevision = useStudioStore((state) => state.documentLoadRevision);
   const isRunning = useStudioStore((state) => state.playState === 'running');
+  const floorOverlay = useStudioStore((state) => state.floorOverlay);
+  const toggleFloorOverlay = useStudioStore((state) => state.toggleFloorOverlay);
 
   const [transformMode, setTransformMode] = useState<TransformMode>('translate');
   const [snap, setSnap] = useState(true);
@@ -356,6 +397,15 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: Tessellate
         >
           Labels
         </button>
+        {floorOverlay && (
+          <button
+            type="button"
+            className={`dt-hud-btn${floorOverlay.visible ? ' is-active' : ''}`}
+            onClick={toggleFloorOverlay}
+          >
+            Floorplan
+          </button>
+        )}
       </div>
 
       <Canvas
@@ -380,6 +430,7 @@ export const Viewport3D: FC<{ poseStore: PoseBufferStore; cadMeshes?: Tessellate
           sectionColor="#96abb1"
           fadeDistance={65}
         />
+        {floorOverlay && <FloorplanDecal overlay={floorOverlay} />}
         <OrbitControls ref={orbitRef} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.48} />
         <CameraPresetRig preset={viewPreset} presetTick={presetTick} orbitRef={orbitRef} />
         <Bounds key={`${loadRevision}:${cadRevision}:${fitTick}`} fit clip observe margin={1.12}>

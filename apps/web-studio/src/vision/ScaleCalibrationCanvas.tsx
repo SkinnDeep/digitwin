@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
+  buildCalibratedDocument,
   computeMetricScale,
-  layoutToSimNodes,
   type ExtractedLayout,
   type NormPoint,
 } from '@digitwin/vision-ai';
@@ -20,12 +20,14 @@ export const ScaleCalibrationCanvas: React.FC<ScaleCalibrationCanvasProps> = ({
   imageHeight,
   layout,
 }) => {
-  const editDocument = useStudioStore((state) => state.editDocument);
+  const loadDocument = useStudioStore((state) => state.loadDocument);
+  const setFloorOverlay = useStudioStore((state) => state.setFloorOverlay);
   const [p1, setP1] = useState<NormPoint>({ x: 0.2, y: 0.5 });
   const [p2, setP2] = useState<NormPoint>({ x: 0.7, y: 0.5 });
   const [pickingSecond, setPickingSecond] = useState(false);
   const [realMeters, setRealMeters] = useState(5);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
   const handleImageClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -43,14 +45,20 @@ export const ScaleCalibrationCanvas: React.FC<ScaleCalibrationCanvasProps> = ({
 
   const handleSpawnLayout = () => {
     setError(null);
+    setStatus(null);
     try {
       const scale = computeMetricScale(p1, p2, realMeters, imageWidth, imageHeight);
-      const { nodes, edges } = layoutToSimNodes(layout, scale);
-      editDocument((doc) => ({
-        ...doc,
-        nodes,
-        edges,
-      }));
+      const nextDoc = buildCalibratedDocument(layout, scale, 'Calibrated Floorplan');
+      loadDocument(nextDoc);
+      setFloorOverlay({
+        url: imageUrl,
+        widthMeters: scale.metersPerNormX,
+        heightMeters: scale.metersPerNormY,
+        visible: true,
+      });
+      setStatus(
+        `Spawned ${nextDoc.nodes.length} calibrated station(s) across ${scale.metersPerNormX.toFixed(1)}m × ${scale.metersPerNormY.toFixed(1)}m.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -109,6 +117,7 @@ export const ScaleCalibrationCanvas: React.FC<ScaleCalibrationCanvasProps> = ({
         </button>
       </div>
 
+      {status && <p className="dt-empty-copy">{status}</p>}
       {error && (
         <p role="alert" className="dt-error-copy">
           {error}

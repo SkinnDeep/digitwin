@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeMetricScale, layoutToSimNodes } from '../src/scaleCalibration.js';
+import { SimEngine, validateModel } from '@digitwin/des-core';
+import { buildCalibratedDocument, computeMetricScale, layoutToSimNodes } from '../src/scaleCalibration.js';
 
 describe('scaleCalibration', () => {
   it('preserves isotropic world meters across 16:9 images and rejects degenerate lines', () => {
@@ -24,5 +25,36 @@ describe('scaleCalibration', () => {
     );
     expect(nodes[1].pose.position[0] - nodes[0].pose.position[0]).toBeCloseTo(4.0, 5);
     expect(edges).toHaveLength(1);
+  });
+
+  it('builds a clean validated SimModelDocument with empty plcTags/resources and breaks instantaneous queue cycles', () => {
+    const scale = computeMetricScale({ x: 0.1, y: 0.5 }, { x: 0.6, y: 0.5 }, 10, 1000, 800);
+    const doc = buildCalibratedDocument(
+      {
+        stations: [
+          { id: 's1', name: 'Raw Prep', kind: 'source', xNorm: 0.2, yNorm: 0.2 },
+          { id: 'q1', name: 'Cold Storage', kind: 'queue', xNorm: 0.5, yNorm: 0.4 },
+          { id: 'q2', name: 'Staging', kind: 'queue', xNorm: 0.7, yNorm: 0.6 },
+          { id: 'k1', name: 'Shipping', kind: 'sink', xNorm: 0.85, yNorm: 0.8 },
+        ],
+        connections: [
+          { from: 's1', to: 'q1' },
+          { from: 'q1', to: 'q2' },
+          { from: 'q2', to: 'k1' },
+          { from: 'q2', to: 'q1' }, // instantaneous cycle
+        ],
+        warnings: [],
+      },
+      scale,
+      'Plant Floor',
+    );
+
+    expect(doc.plcTags).toEqual([]);
+    expect(doc.resources).toEqual([]);
+    expect(validateModel(doc).ok).toBe(true);
+
+    const engine = new SimEngine(doc);
+    engine.runUntil(600);
+    expect(engine.getKpiSnapshot().totalThroughput).toBeGreaterThan(0);
   });
 });

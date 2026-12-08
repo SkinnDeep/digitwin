@@ -4,6 +4,13 @@ import { createManufacturingWorkcellModel } from '../templates/manufacturingWork
 
 export type PlayState = 'idle' | 'running' | 'paused';
 
+export interface FloorOverlay {
+  url: string;
+  widthMeters: number;
+  heightMeters: number;
+  visible: boolean;
+}
+
 export interface KpiHistoryPoint {
   simTime: number;
   throughput: number;
@@ -26,6 +33,7 @@ export interface StudioState {
   future: SimModelDocument[];
   playState: PlayState;
   speed: number;
+  floorOverlay: FloorOverlay | null;
   loadDocument(document: SimModelDocument): void;
   editDocument(edit: (document: SimModelDocument) => SimModelDocument, kind?: 'model' | 'layout'): void;
   undo(): void;
@@ -35,6 +43,8 @@ export interface StudioState {
   resetKpi(): void;
   setPlayState(playState: PlayState): void;
   setSpeed(speed: number): void;
+  setFloorOverlay(overlay: FloorOverlay | null): void;
+  toggleFloorOverlay(): void;
   exportJson(): string;
   importJson(json: string): void;
 }
@@ -66,6 +76,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
   future: [],
   playState: 'idle',
   speed: 1,
+  floorOverlay: null,
   loadDocument: (document) => set((state) => ({
     documentLoadRevision: state.documentLoadRevision + 1,
     modelRevision: state.modelRevision + 1,
@@ -76,6 +87,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
     past: [],
     future: [],
     playState: 'idle',
+    floorOverlay: null,
   })),
   editDocument: (edit, kind = 'model') => set((state) => {
     const document = edit(state.document);
@@ -144,6 +156,12 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
   resetKpi: () => set({ kpiSnapshot: null, kpiHistory: [] }),
   setPlayState: (playState) => set({ playState }),
   setSpeed: (speed) => set({ speed }),
+  setFloorOverlay: (floorOverlay) => set({ floorOverlay }),
+  toggleFloorOverlay: () => set((state) => (
+    state.floorOverlay
+      ? { floorOverlay: { ...state.floorOverlay, visible: !state.floorOverlay.visible } }
+      : state
+  )),
   exportJson: () => JSON.stringify(get().document, null, 2),
   importJson: (json) => {
     const result = validateModel(JSON.parse(json));
