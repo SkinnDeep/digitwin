@@ -86,6 +86,15 @@ function stationToSimNode(station: ExtractedStation, scale: MetricScale): SimNod
         indexTime: 1.5,
         dwellTime: { type: 'normal', mean: 4, stdDev: 0.3, min: 2 },
       };
+    case 'rack':
+      return {
+        ...base,
+        kind: 'rack',
+        bays: 3,
+        levels: 3,
+        slotsPerBay: 2,
+        dwellTime: { type: 'constant', value: 30 },
+      };
     case 'sink':
       return {
         ...base,

@@ -6,6 +6,7 @@ export type ExtractedStationKind =
   | 'processor'
   | 'conveyor'
   | 'rotaryTable'
+  | 'rack'
   | 'sink';
 
 const VALID_KINDS = new Set<ExtractedStationKind>([
@@ -14,6 +15,7 @@ const VALID_KINDS = new Set<ExtractedStationKind>([
   'processor',
   'conveyor',
   'rotaryTable',
+  'rack',
   'sink',
 ]);
 
@@ -156,7 +158,7 @@ export const LAYOUT_EXTRACTION_SCHEMA = {
           name: { type: 'STRING' },
           kind: {
             type: 'STRING',
-            enum: ['source', 'queue', 'processor', 'conveyor', 'rotaryTable', 'sink'],
+            enum: ['source', 'queue', 'processor', 'conveyor', 'rotaryTable', 'rack', 'sink'],
           },
           xNorm: { type: 'NUMBER' },
           yNorm: { type: 'NUMBER' },
@@ -186,7 +188,7 @@ export async function extractLayoutFromImage(
   client: GeminiVisionClient,
 ): Promise<ExtractedLayout> {
   const prompt =
-    'Analyze this manufacturing floorplan or workcell photo. Extract each discrete station (source, queue, processor, conveyor, rotaryTable, sink) with normalized [0,1] image coordinates (xNorm, yNorm) and material-flow connections.';
+    'Analyze this manufacturing floorplan or workcell photo. Extract each discrete station (source, queue, processor, conveyor, rotaryTable, rack, sink) with normalized [0,1] image coordinates (xNorm, yNorm) and material-flow connections.';
   const rawJson = await client.requestStructuredJson(
     [prompt, { bytes: imageBytes, mimeType }],
     LAYOUT_EXTRACTION_SCHEMA,

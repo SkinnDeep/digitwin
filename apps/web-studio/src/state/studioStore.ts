@@ -1,4 +1,4 @@
-import { validateModel, type KpiSnapshot, type SimModelDocument } from '@digitwin/des-core';
+import { validateModel, type EventTraceEntry, type KpiSnapshot, type SimModelDocument } from '@digitwin/des-core';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { createManufacturingWorkcellModel } from '../templates/manufacturingWorkcell.js';
 
@@ -29,6 +29,7 @@ export interface StudioState {
   selectedNodeId: string | null;
   kpiSnapshot: KpiSnapshot | null;
   kpiHistory: KpiHistoryPoint[];
+  eventTrace: EventTraceEntry[];
   past: SimModelDocument[];
   future: SimModelDocument[];
   playState: PlayState;
@@ -40,6 +41,7 @@ export interface StudioState {
   redo(): void;
   setSelectedNode(nodeId: string | null): void;
   applyKpiSnapshot(snapshot: KpiSnapshot): void;
+  setEventTrace(entries: EventTraceEntry[]): void;
   resetKpi(): void;
   setPlayState(playState: PlayState): void;
   setSpeed(speed: number): void;
@@ -72,6 +74,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
   selectedNodeId: null,
   kpiSnapshot: null,
   kpiHistory: [],
+  eventTrace: [],
   past: [],
   future: [],
   playState: 'idle',
@@ -84,6 +87,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
     selectedNodeId: null,
     kpiSnapshot: null,
     kpiHistory: [],
+    eventTrace: [],
     past: [],
     future: [],
     playState: 'idle',
@@ -105,6 +109,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
       selectedNodeId,
       kpiSnapshot: null,
       kpiHistory: [],
+      eventTrace: [],
       past: cappedPast,
       future: [],
       playState: 'idle',
@@ -124,6 +129,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
       selectedNodeId,
       kpiSnapshot: null,
       kpiHistory: [],
+      eventTrace: [],
       past,
       future,
       playState: 'idle',
@@ -143,6 +149,7 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
       selectedNodeId,
       kpiSnapshot: null,
       kpiHistory: [],
+      eventTrace: [],
       past,
       future,
       playState: 'idle',
@@ -153,7 +160,8 @@ export const useStudioStore: UseBoundStore<StoreApi<StudioState>> = create<Studi
     kpiSnapshot,
     kpiHistory: appendHistory(state.kpiHistory, kpiSnapshot),
   })),
-  resetKpi: () => set({ kpiSnapshot: null, kpiHistory: [] }),
+  setEventTrace: (eventTrace) => set({ eventTrace }),
+  resetKpi: () => set({ kpiSnapshot: null, kpiHistory: [], eventTrace: [] }),
   setPlayState: (playState) => set({ playState }),
   setSpeed: (speed) => set({ speed }),
   setFloorOverlay: (floorOverlay) => set({ floorOverlay }),

@@ -33,14 +33,16 @@ describe('scaleCalibration', () => {
       {
         stations: [
           { id: 's1', name: 'Raw Prep', kind: 'source', xNorm: 0.2, yNorm: 0.2 },
-          { id: 'q1', name: 'Cold Storage', kind: 'queue', xNorm: 0.5, yNorm: 0.4 },
-          { id: 'q2', name: 'Staging', kind: 'queue', xNorm: 0.7, yNorm: 0.6 },
-          { id: 'k1', name: 'Shipping', kind: 'sink', xNorm: 0.85, yNorm: 0.8 },
+          { id: 'q1', name: 'Cold Storage', kind: 'queue', xNorm: 0.4, yNorm: 0.4 },
+          { id: 'q2', name: 'Staging', kind: 'queue', xNorm: 0.6, yNorm: 0.5 },
+          { id: 'r1', name: 'High-Bay Rack', kind: 'rack', xNorm: 0.75, yNorm: 0.65 },
+          { id: 'k1', name: 'Shipping', kind: 'sink', xNorm: 0.9, yNorm: 0.8 },
         ],
         connections: [
           { from: 's1', to: 'q1' },
           { from: 'q1', to: 'q2' },
-          { from: 'q2', to: 'k1' },
+          { from: 'q2', to: 'r1' },
+          { from: 'r1', to: 'k1' },
           { from: 'q2', to: 'q1' }, // instantaneous cycle
         ],
         warnings: [],

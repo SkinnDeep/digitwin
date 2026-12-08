@@ -19,6 +19,12 @@ import { useStudioStore } from '../state/studioStore.js';
 import type { ExperimentWorkerRequest, ExperimentWorkerResponse } from '../workers/experiment.worker.js';
 import { downloadCsvFile, exportKpiToCsv } from './exporters.js';
 import {
+  buildSweepCandidates,
+  rankOptimizationResults,
+  type OptimizerGoal,
+  type RankedOptimizationCandidate,
+} from './optimizer.js';
+import {
   applyScenarioToDocument,
   type ExperimentScenario,
   type ScenarioOverride,
@@ -100,6 +106,12 @@ export const ExperimentDrawer: React.FC = () => {
   const [scenarioName, setScenarioName] = useState('Faster Cycle (0.8x)');
   const [scenarioResults, setScenarioResults] = useState<Array<{ name: string; result: ExperimentResult }>>([]);
 
+  const [optKind, setOptKind] = useState<ScenarioOverride['kind']>('resourceCapacity');
+  const [optTarget, setOptTarget] = useState('');
+  const [optValuesText, setOptValuesText] = useState('1, 2, 3, 4');
+  const [optGoal, setOptGoal] = useState<OptimizerGoal>('maxThroughput');
+  const [optRanked, setOptRanked] = useState<RankedOptimizationCandidate[]>([]);
+
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
 
@@ -125,6 +137,22 @@ export const ExperimentDrawer: React.FC = () => {
       .map((n) => ({ id: n.id, label: n.name }));
   })();
   const resolvedTarget = targetChoices.find((c) => c.id === overrideTarget)?.id ?? targetChoices[0]?.id ?? '';
+
+  const optChoices = (() => {
+    if (optKind === 'resourceCapacity') {
+      return document.resources.map((r) => ({ id: r.id, label: `${r.name} (cap ${r.capacity})` }));
+    }
+    if (optKind === 'conveyorSpeed') {
+      return document.nodes.filter((n) => n.kind === 'conveyor').map((n) => ({ id: n.id, label: n.name }));
+    }
+    if (optKind === 'queueCapacity') {
+      return document.nodes.filter((n) => n.kind === 'queue').map((n) => ({ id: n.id, label: n.name }));
+    }
+    return document.nodes
+      .filter((n) => n.kind === 'processor' || n.kind === 'combiner' || n.kind === 'separator')
+      .map((n) => ({ id: n.id, label: n.name }));
+  })();
+  const resolvedOptTarget = optChoices.find((c) => c.id === optTarget)?.id ?? optChoices[0]?.id ?? '';
 
   const buildConfig = (): ExperimentConfig => ({
     id: defaultConfig?.id ?? 'exp-1',
@@ -193,6 +221,57 @@ export const ExperimentDrawer: React.FC = () => {
   const handleExport = () => {
     if (!result) return;
     downloadCsvFile('digitwin-experiment.csv', exportKpiToCsv(kpiSnapshot ?? EMPTY_KPI_SNAPSHOT, result));
+  };
+
+  const handleRunSweep = async () => {
+    if (!resolvedOptTarget) return;
+    const values = optValuesText
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const config = buildConfig();
+    const candidates = buildSweepCandidates({
+      targetKind: optKind,
+      targetId: resolvedOptTarget,
+      values,
+      replications: config.replications,
+      runDuration: config.runDuration,
+      warmupDuration: config.warmupDuration,
+    });
+    if (candidates.length === 0) {
+      setError('Enter one or more positive candidate numbers (e.g. 1, 2, 3, 4).');
+      return;
+    }
+
+    setRunning(true);
+    setError(null);
+    try {
+      const evaluated: Array<{ scenario: ExperimentScenario; result: ExperimentResult }> = [];
+      for (const scenario of candidates) {
+        const modDoc = applyScenarioToDocument(document, scenario);
+        const res = await runExperimentInWorker(workerRef, requestIdRef, modDoc, {
+          ...config,
+          id: scenario.id,
+          name: scenario.name,
+        });
+        evaluated.push({ scenario, result: res });
+      }
+      const ranked = rankOptimizationResults(evaluated, optGoal);
+      setOptRanked(ranked);
+      if (ranked[0]) {
+        setResult(ranked[0].result);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleApplyBestCandidate = () => {
+    const best = optRanked[0];
+    if (!best) return;
+    useStudioStore.getState().editDocument((doc) => applyScenarioToDocument(doc, best.scenario));
   };
 
   const baselineMean = scenarioResults[0]?.result.summary.throughput.mean ?? 0;
@@ -324,6 +403,113 @@ export const ExperimentDrawer: React.FC = () => {
                 </button>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      <div className="dt-chart-block">
+        <h3 className="dt-chart-title">Automated Parameter Optimizer</h3>
+        <div className="dt-exp-form">
+          <label className="dt-field">
+            <span>Parameter</span>
+            <select
+              className="dt-select"
+              aria-label="Optimizer parameter"
+              value={optKind}
+              onChange={(e) => {
+                setOptKind(e.target.value as ScenarioOverride['kind']);
+                setOptTarget('');
+              }}
+            >
+              <option value="resourceCapacity">Resource / Fleet Capacity</option>
+              <option value="processTimeScale">Process Time Scale (x)</option>
+              <option value="conveyorSpeed">Conveyor Speed (m/s)</option>
+              <option value="queueCapacity">Queue Capacity</option>
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>Target</span>
+            <select
+              className="dt-select"
+              aria-label="Optimizer target"
+              value={resolvedOptTarget}
+              onChange={(e) => setOptTarget(e.target.value)}
+            >
+              {optChoices.length === 0 ? (
+                <option value="">No matching targets</option>
+              ) : (
+                optChoices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>Candidate Values</span>
+            <input
+              type="text"
+              aria-label="Sweep values"
+              value={optValuesText}
+              onChange={(e) => setOptValuesText(e.target.value)}
+            />
+          </label>
+          <label className="dt-field">
+            <span>Goal</span>
+            <select
+              className="dt-select"
+              aria-label="Optimization goal"
+              value={optGoal}
+              onChange={(e) => setOptGoal(e.target.value as OptimizerGoal)}
+            >
+              <option value="maxThroughput">Maximize Throughput</option>
+              <option value="minLeadTime">Minimize Lead Time</option>
+              <option value="maxOee">Maximize OEE</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="dt-btn dt-btn-primary"
+            disabled={running || !resolvedOptTarget}
+            onClick={handleRunSweep}
+          >
+            Run Parameter Sweep
+          </button>
+          <button
+            type="button"
+            className="dt-btn"
+            disabled={running || optRanked.length === 0}
+            onClick={handleApplyBestCandidate}
+          >
+            Apply Best to Model
+          </button>
+        </div>
+
+        {optRanked.length > 0 && (
+          <div className="dt-table-wrap" style={{ marginTop: 6 }}>
+            <table className="dt-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Candidate</th>
+                  <th>Mean Out</th>
+                  <th>Lead Time</th>
+                  <th>OEE</th>
+                </tr>
+              </thead>
+              <tbody>
+                {optRanked.map((entry) => (
+                  <tr key={entry.scenario.id}>
+                    <td>{entry.rank === 1 ? '★ #1' : `#${entry.rank}`}</td>
+                    <td>{entry.scenario.name}</td>
+                    <td>{entry.result.summary.throughput.mean.toFixed(1)}</td>
+                    <td>{entry.result.summary.meanLeadTime.mean.toFixed(2)}s</td>
+                    <td>{(entry.result.summary.oee.mean * 100).toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

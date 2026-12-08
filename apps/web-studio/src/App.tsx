@@ -1,27 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SimWorkerClient } from '@digitwin/des-core';
 import { defaultPlcValue, type PlcValue, type TagTable } from '@digitwin/plc-bridge';
+import { loadGlbFile } from './cad/glbLoader.js';
 import { loadStepFileInWorker } from './cad/stepLoader.js';
 import { StepImportError, type TessellatedMeshPayload } from './cad/stepValidation.js';
 import { DashboardPanel } from './dashboard/DashboardPanel.js';
+import { EventTracePanel } from './dashboard/EventTracePanel.js';
 import { ExperimentDrawer } from './dashboard/ExperimentDrawer.js';
 import { ObjectLibraryPanel } from './editor/ObjectLibraryPanel.js';
 import { PropertyInspector } from './editor/PropertyInspector.js';
 import { ProcessFlowCanvas } from './flow/ProcessFlowCanvas.js';
 import { removeFlowNodes } from './flow/flowSync.js';
 import { PlcTagDrawer } from './plc/PlcTagDrawer.js';
-import { poseBufferStore } from './state/poseBufferStore.js';
+import { poseBufferStore, transporterBufferStore } from './state/poseBufferStore.js';
 import { useStudioStore } from './state/studioStore.js';
 import { MODEL_TEMPLATES } from './templates/modelLibrary.js';
 import { Viewport3D } from './three/Viewport3D.js';
 import { VisionAiDrawer } from './vision/VisionAiDrawer.js';
 
 const SPEED_OPTIONS = [1, 4, 16, 64, 256] as const;
+const HOUR_DURATION_SEC = 3_600;
 const SHIFT_DURATION_SEC = 28_800;
+
+function formatClock(simTimeSec: number): string {
+  const whole = Math.max(0, Math.floor(simTimeSec));
+  const hh = Math.floor(whole / 3600);
+  const mm = Math.floor((whole % 3600) / 60);
+  const ss = whole % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
 
 export const App: React.FC = () => {
   const documentModel = useStudioStore((state) => state.document);
   const modelRevision = useStudioStore((state) => state.modelRevision);
+  const kpiSnapshot = useStudioStore((state) => state.kpiSnapshot);
   const playState = useStudioStore((state) => state.playState);
   const speed = useStudioStore((state) => state.speed);
   const canUndo = useStudioStore((state) => state.past.length > 0);
@@ -30,7 +42,7 @@ export const App: React.FC = () => {
   const setSpeed = useStudioStore((state) => state.setSpeed);
 
   const [activeTab, setActiveTab] = useState<'3d' | 'flow' | 'split'>('3d');
-  const [railTab, setRailTab] = useState<'kpis' | 'properties' | 'experiment' | 'plc' | 'vision'>('kpis');
+  const [railTab, setRailTab] = useState<'kpis' | 'properties' | 'experiment' | 'trace' | 'plc' | 'vision'>('kpis');
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [templateId, setTemplateId] = useState(MODEL_TEMPLATES[0]!.id);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +94,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     setError(null);
     poseBufferStore.updateFrame(0, new Float32Array(0));
+    transporterBufferStore.updateFrame(0, new Float32Array(0));
     const worker = new Worker(new URL('./workers/sim.worker.ts', import.meta.url), { type: 'module' });
     const client = new SimWorkerClient(worker);
     workerRef.current = worker;
@@ -96,8 +109,14 @@ export const App: React.FC = () => {
         case 'POSE_FRAME':
           poseBufferStore.updateFrame(message.simTime, message.buffer);
           break;
+        case 'TRANSPORTER_FRAME':
+          transporterBufferStore.updateFrame(message.simTime, message.buffer);
+          break;
         case 'KPI_SNAPSHOT':
           useStudioStore.getState().applyKpiSnapshot(message.snapshot);
+          break;
+        case 'EVENT_TRACE':
+          useStudioStore.getState().setEventTrace(message.entries);
           break;
         case 'TAG_OUTPUTS':
           for (const { nodeId, property, value } of message.writes) {
@@ -145,6 +164,7 @@ export const App: React.FC = () => {
     if (!client) return;
     client.send({ type: 'RESET' });
     poseBufferStore.updateFrame(0, new Float32Array(0));
+    transporterBufferStore.updateFrame(0, new Float32Array(0));
     useStudioStore.getState().resetKpi();
     useStudioStore.getState().setPlayState('idle');
   };
@@ -154,6 +174,14 @@ export const App: React.FC = () => {
     if (playState === 'running' && clientRef.current) {
       clientRef.current.send({ type: 'START', speed: nextSpeed });
     }
+  };
+
+  const handleFastForwardHour = () => {
+    const client = clientRef.current;
+    if (!client) return;
+    setError(null);
+    client.send({ type: 'FAST_FORWARD', durationSec: HOUR_DURATION_SEC });
+    setPlayState('paused');
   };
 
   const handleFastForwardShift = () => {
@@ -247,15 +275,16 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleStepUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCadUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     setError(null);
-    setCadNotice(`Tessellating ${file.name}…`);
+    const isGlb = /\.(glb|gltf)$/i.test(file.name);
+    setCadNotice(isGlb ? `Parsing ${file.name}…` : `Tessellating ${file.name}…`);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const meshes = await loadStepFileInWorker(bytes);
+      const meshes = isGlb ? await loadGlbFile(bytes) : await loadStepFileInWorker(bytes);
       setCadMeshes(meshes);
       setCadRevision((revision) => revision + 1);
       setActiveTab('3d');
@@ -270,12 +299,19 @@ export const App: React.FC = () => {
     }
   };
 
+  const simTime = kpiSnapshot?.simTime ?? 0;
+  const partsPerHour =
+    simTime > 0 && kpiSnapshot ? (kpiSnapshot.totalThroughput / simTime) * 3600 : 0;
+
   return (
     <div className="dt-shell">
       <header className="dt-toolbar">
         <div className="dt-brand">
           <h1 className="dt-title">DigiTwin Studio</h1>
           <span className="dt-subtitle">{documentModel.metadata.name}</span>
+          <span className="dt-badge" aria-label="Simulation Clock">
+            {formatClock(simTime)} · {partsPerHour.toFixed(1)} parts/hr
+          </span>
           <label className="dt-sr-only" htmlFor="dt-template-select">
             Template Model
           </label>
@@ -339,16 +375,19 @@ export const App: React.FC = () => {
               </option>
             ))}
           </select>
+          <button type="button" className="dt-btn" onClick={handleFastForwardHour}>
+            +1h
+          </button>
           <button type="button" className="dt-btn" onClick={handleFastForwardShift}>
             Run 8h Shift
           </button>
           <label className="dt-file-label">
-            <span>STEP Upload</span>
+            <span>STEP / GLB Upload</span>
             <input
               type="file"
-              accept=".step,.stp"
+              accept=".step,.stp,.glb,.gltf"
               className="dt-sr-only"
-              onChange={handleStepUpload}
+              onChange={handleCadUpload}
             />
           </label>
           <button type="button" className="dt-btn" onClick={handleExportJson}>
@@ -407,13 +446,23 @@ export const App: React.FC = () => {
           </div>
           <div className="dt-stage-body">
             {activeTab === '3d' ? (
-              <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} />
+              <Viewport3D
+                poseStore={poseBufferStore}
+                transporterStore={transporterBufferStore}
+                cadMeshes={cadMeshes}
+                cadRevision={cadRevision}
+              />
             ) : activeTab === 'flow' ? (
               <ProcessFlowCanvas />
             ) : (
               <div className="dt-split-stage">
                 <div className="dt-split-pane">
-                  <Viewport3D poseStore={poseBufferStore} cadMeshes={cadMeshes} cadRevision={cadRevision} />
+                  <Viewport3D
+                    poseStore={poseBufferStore}
+                    transporterStore={transporterBufferStore}
+                    cadMeshes={cadMeshes}
+                    cadRevision={cadRevision}
+                  />
                 </div>
                 <div className="dt-split-pane">
                   <ProcessFlowCanvas />
@@ -455,6 +504,15 @@ export const App: React.FC = () => {
             <button
               type="button"
               role="tab"
+              aria-selected={railTab === 'trace'}
+              className="dt-tab"
+              onClick={() => setRailTab('trace')}
+            >
+              Trace
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={railTab === 'plc'}
               className="dt-tab"
               onClick={() => setRailTab('plc')}
@@ -477,6 +535,8 @@ export const App: React.FC = () => {
             <PropertyInspector />
           ) : railTab === 'experiment' ? (
             <ExperimentDrawer />
+          ) : railTab === 'trace' ? (
+            <EventTracePanel />
           ) : railTab === 'vision' ? (
             <VisionAiDrawer />
           ) : null}
