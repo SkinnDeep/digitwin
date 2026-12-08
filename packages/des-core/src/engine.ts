@@ -2,7 +2,16 @@ import { sampleDistribution, type DistributionSpec } from './distributions.js';
 import { EventQueue, SimClock } from './heap.js';
 import { ReliabilityController } from './reliability.js';
 import { SeededRng } from './rng.js';
-import type { KpiSnapshot, ResourcePoolKpi, SimModelDocument, SimNode, StationState } from './schema.js';
+import type {
+  EventTraceEntry,
+  KpiSnapshot,
+  ResourcePoolKpi,
+  SimModelDocument,
+  SimNode,
+  StationState,
+  TransporterPose,
+  VehicleKind,
+} from './schema.js';
 import { StationStatsTracker } from './stats.js';
 import { validateModel } from './validator.js';
 
@@ -21,6 +30,36 @@ export interface EntityRuntime {
   readonly stateCode: number;
 }
 
+interface OutletRuntime {
+  id: string;
+  target: StationRuntime;
+  weight: number;
+  entityTypes?: string[];
+  transportPoolId?: string;
+}
+
+interface VehicleRuntime {
+  vehicleId: number;
+  poolId: string;
+  vehicleKind: VehicleKind;
+  speed: number;
+  loadTime: number;
+  unloadTime: number;
+  state: 'idle' | 'toPickup' | 'loading' | 'toDropoff' | 'unloading';
+  fromPos: [number, number, number];
+  toPos: [number, number, number];
+  startTime: number;
+  arriveTime: number;
+  yaw: number;
+  carrying?: EntityRuntime;
+}
+
+interface TransporterFleet {
+  pool: ResourcePool;
+  vehicles: VehicleRuntime[];
+  freeIds: number[];
+}
+
 interface StationRuntime {
   spec: SimNode;
   rng?: SeededRng;
@@ -30,13 +69,16 @@ interface StationRuntime {
   buffer: EntityRuntime[];
   blockedOutbound?: EntityRuntime;
   active?: EntityRuntime;
+  lastEntityType?: string;
+  reservedIncoming: number;
   generated: number;
-  outlets: Array<{ id: string; target: StationRuntime; weight: number }>;
+  outlets: OutletRuntime[];
   routeCursor: number;
   reliability?: ReliabilityController;
   work?: { state: StationState; remaining: number; due?: number; generation: number; finish: () => void };
   belt?: { items: Array<{ entity: EntityRuntime; distance: number }>; updated: number; running: boolean; generation: number; entryEye: boolean; exitEye: boolean };
   pockets?: Map<number, EntityRuntime>;
+  rackSlots?: Map<number, { entity: EntityRuntime; readyAt: number }>;
   indexing?: boolean;
   indexReady?: boolean;
 }
@@ -126,6 +168,7 @@ class ResourcePool {
 }
 
 const MAX_OPERATIONS_PER_TIMESTAMP = 100_000;
+const MAX_TRACE_ENTRIES = 150;
 
 const stateCodes: Record<StationState, number> = {
   idle: 0, processing: 1, blocked: 2, starved: 3, down: 4, setup: 5,
@@ -137,8 +180,10 @@ export class SimEngine {
   private readonly stations = new Map<string, StationRuntime>();
   private readonly conveyors: StationRuntime[] = [];
   private readonly pools = new Map<string, ResourcePool>();
+  private readonly fleets = new Map<string, TransporterFleet>();
   private readonly activeEntities = new Map<number, EntityRuntime>();
   private readonly transfers = new Set<StationRuntime>();
+  private readonly trace: EventTraceEntry[] = [];
   private readonly doc: SimModelDocument;
   private readonly defaultSeed: number;
   readonly tagBus?: TagBusHook;
@@ -163,9 +208,11 @@ export class SimEngine {
     this.events.clear();
     this.stations.clear();
     this.pools.clear();
+    this.fleets.clear();
     this.conveyors.length = 0;
     this.activeEntities.clear();
     this.transfers.clear();
+    this.trace.length = 0;
     this.nextEntityId = 1;
     this.operationTime = 0;
     this.operationsAtTime = 0;
@@ -181,18 +228,54 @@ export class SimEngine {
         : undefined;
       this.stations.set(spec.id, {
         spec, rng: stationRng, state: 'idle',
-        waitingUpstream: new Set(), buffer: [], generated: 0, outlets: [], routeCursor: 0,
+        waitingUpstream: new Set(), buffer: [], reservedIncoming: 0, generated: 0, outlets: [], routeCursor: 0,
       });
     }
     for (const edge of this.doc.edges) {
       const from = this.stations.get(edge.from)!;
       if (edge.kind !== 'material' && from.spec.kind !== 'logic') continue;
-      from.outlets.push({ id: edge.id, target: this.stations.get(edge.to)!, weight: edge.weight ?? 1 });
+      from.outlets.push({
+        id: edge.id,
+        target: this.stations.get(edge.to)!,
+        weight: edge.weight ?? 1,
+        entityTypes: edge.entityTypes,
+        transportPoolId: edge.transportPoolId,
+      });
       // Ordinary stations have one outlet. Branch selection belongs to Decide.
       from.next ??= this.stations.get(edge.to)!;
     }
     for (const resource of this.doc.resources) {
-      this.pools.set(resource.id, new ResourcePool(resource.id, resource.capacity, () => this.simTime));
+      const pool = new ResourcePool(resource.id, resource.capacity, () => this.simTime);
+      this.pools.set(resource.id, pool);
+      if (resource.mobile) {
+        const base = resource.pose?.position ?? [0, 0, -2.5];
+        const kind = resource.vehicleKind ?? 'agv';
+        const speed = resource.speed ?? 1.6;
+        const loadTime = resource.loadTime ?? 1;
+        const unloadTime = resource.unloadTime ?? 1;
+        const vehicles: VehicleRuntime[] = [];
+        const freeIds: number[] = [];
+        for (let i = 0; i < resource.capacity; i++) {
+          const vehicleId = i + 1;
+          const pos: [number, number, number] = [base[0] + (i - (resource.capacity - 1) / 2) * 0.9, base[1], base[2]];
+          vehicles.push({
+            vehicleId,
+            poolId: resource.id,
+            vehicleKind: kind,
+            speed,
+            loadTime,
+            unloadTime,
+            state: 'idle',
+            fromPos: [...pos],
+            toPos: [...pos],
+            startTime: 0,
+            arriveTime: 0,
+            yaw: resource.pose?.rotation[1] ?? 0,
+          });
+          freeIds.push(vehicleId);
+        }
+        this.fleets.set(resource.id, { pool, vehicles, freeIds });
+      }
     }
     for (const station of this.stations.values()) {
       if (station.spec.kind === 'source' && station.spec.maxEntities !== 0) {
@@ -212,6 +295,8 @@ export class SimEngine {
       } else if (station.spec.kind === 'rotaryTable') {
         station.pockets = new Map();
         this.setIndexReady(station, true);
+      } else if (station.spec.kind === 'rack') {
+        station.rackSlots = new Map();
       }
     }
   }
@@ -273,8 +358,64 @@ export class SimEngine {
     return this.stats.getLeadTimeTotals();
   }
 
+  private recordTrace(type: string, nodeId: string, detail: string): void {
+    if (this.trace.length >= MAX_TRACE_ENTRIES) {
+      this.trace.shift();
+    }
+    this.trace.push({ time: this.simTime, type, nodeId, detail });
+  }
+
+  getEventTrace(): ReadonlyArray<EventTraceEntry> {
+    return this.trace;
+  }
+
+  private interpolateVehiclePos(vehicle: VehicleRuntime): [number, number, number] {
+    if (vehicle.state === 'idle' || vehicle.state === 'loading' || vehicle.state === 'unloading' || vehicle.arriveTime <= vehicle.startTime) {
+      return [...vehicle.toPos];
+    }
+    const alpha = Math.min(1, Math.max(0, (this.simTime - vehicle.startTime) / (vehicle.arriveTime - vehicle.startTime)));
+    return [
+      vehicle.fromPos[0] + (vehicle.toPos[0] - vehicle.fromPos[0]) * alpha,
+      vehicle.fromPos[1] + (vehicle.toPos[1] - vehicle.fromPos[1]) * alpha,
+      vehicle.fromPos[2] + (vehicle.toPos[2] - vehicle.fromPos[2]) * alpha,
+    ];
+  }
+
+  getTransporters(): ReadonlyArray<TransporterPose> {
+    const out: TransporterPose[] = [];
+    for (const fleet of this.fleets.values()) {
+      for (const vehicle of fleet.vehicles) {
+        out.push({
+          vehicleId: vehicle.vehicleId,
+          poolId: vehicle.poolId,
+          vehicleKind: vehicle.vehicleKind,
+          position: this.interpolateVehiclePos(vehicle),
+          rotation: [0, vehicle.yaw, 0],
+          busy: vehicle.state !== 'idle',
+          carryingEntityId: vehicle.carrying?.entityId,
+        });
+      }
+    }
+    return out;
+  }
+
   getActiveEntities(): ReadonlyArray<EntityRuntime> {
     for (const station of this.conveyors) this.advanceBelt(station);
+    for (const fleet of this.fleets.values()) {
+      for (const vehicle of fleet.vehicles) {
+        if (vehicle.carrying) {
+          const [vx, vy, vz] = this.interpolateVehiclePos(vehicle);
+          const current = this.activeEntities.get(vehicle.carrying.entityId);
+          if (current) {
+            this.activeEntities.set(current.entityId, {
+              ...current,
+              position: [vx, vy + 0.34, vz],
+              rotation: [0, vehicle.yaw, 0],
+            });
+          }
+        }
+      }
+    }
     return [...this.activeEntities.values()].map((entity) => ({
       ...entity, position: [...entity.position], rotation: [...entity.rotation],
       stateCode: stateCodes[this.stations.get(entity.nodeId)!.state],
@@ -317,16 +458,32 @@ export class SimEngine {
     return duration;
   }
 
+  private sampleSkuType(station: StationRuntime): string {
+    const { spec } = station;
+    if (spec.kind !== 'source') return 'default';
+    if (!spec.skuMix?.length) return spec.entityType ?? 'default';
+    const total = spec.skuMix.reduce((sum, entry) => sum + entry.weight, 0);
+    if (!(total > 0)) return spec.entityType ?? 'default';
+    let draw = station.rng!.nextFloat() * total;
+    for (const entry of spec.skuMix) {
+      draw -= entry.weight;
+      if (draw <= 0) return entry.entityType;
+    }
+    return spec.skuMix[spec.skuMix.length - 1]!.entityType;
+  }
+
   private arrive(station: StationRuntime): void {
     const { spec } = station;
     if (spec.kind !== 'source') return;
+    const entityType = this.sampleSkuType(station);
     const entity = this.atStation({
-      entityId: this.nextEntityId++, entityType: spec.entityType ?? 'default', createdAt: this.simTime,
+      entityId: this.nextEntityId++, entityType, createdAt: this.simTime,
     }, station);
     station.generated++;
     this.stats.updateWip(spec.id, 1);
     station.active = entity;
     station.blockedOutbound = entity;
+    this.recordTrace('arrival', spec.id, `Entity #${entity.entityId} (${entityType})`);
     this.transfers.add(station);
   }
 
@@ -345,16 +502,21 @@ export class SimEngine {
   private canAccept(station: StationRuntime): boolean {
     switch (station.spec.kind) {
       case 'sink': return true;
-      case 'queue': return station.buffer.length < station.spec.capacity;
-      case 'processor': return !station.active && !!station.reliability?.available;
+      case 'queue': return station.buffer.length + station.reservedIncoming < station.spec.capacity;
+      case 'processor': return !station.active && station.reservedIncoming === 0 && !!station.reliability?.available;
       case 'conveyor': {
         this.advanceBelt(station);
         const belt = station.belt!;
         const tail = belt.items.at(-1);
-        return belt.running && (!tail || tail.distance >= this.spacing(station) && belt.items.length < Math.ceil(station.spec.length / this.spacing(station)));
+        const maxItems = Math.ceil(station.spec.length / this.spacing(station));
+        return belt.running && (!tail || tail.distance >= this.spacing(station)) && belt.items.length + station.reservedIncoming < maxItems;
       }
-      case 'rotaryTable': return !station.pockets!.has(0) && !station.blockedOutbound;
-      case 'combiner': case 'separator': case 'logic': return !station.active;
+      case 'rotaryTable': return !station.pockets!.has(0) && !station.blockedOutbound && station.reservedIncoming === 0;
+      case 'rack': {
+        const cap = station.spec.bays * station.spec.levels * station.spec.slotsPerBay;
+        return station.rackSlots!.size + station.reservedIncoming < cap;
+      }
+      case 'combiner': case 'separator': case 'logic': return !station.active && station.reservedIncoming === 0;
       default: return false;
     }
   }
@@ -365,78 +527,225 @@ export class SimEngine {
       + (station.active ? 1 : 0)
       + (station.belt?.items.length ?? 0)
       + (station.pockets?.size ?? 0)
+      + (station.rackSlots?.size ?? 0)
+      + station.reservedIncoming
     );
   }
 
-  private selectOutlet(station: StationRuntime): StationRuntime | undefined {
+  private outletAccepts(outlet: OutletRuntime, entity: EntityRuntime): boolean {
+    if (outlet.entityTypes?.length && !outlet.entityTypes.includes(entity.entityType)) {
+      return false;
+    }
+    return this.canAccept(outlet.target);
+  }
+
+  private selectOutlet(station: StationRuntime, entity: EntityRuntime): OutletRuntime | undefined {
     const { spec, outlets, next } = station;
     if (spec.kind === 'logic' && spec.logicType === 'Decide') {
-      return next && this.canAccept(next) ? next : undefined;
+      const outlet = outlets.find((o) => o.target === next);
+      return outlet && this.outletAccepts(outlet, entity) ? outlet : undefined;
     }
-    if (outlets.length <= 1) {
-      return next && this.canAccept(next) ? next : undefined;
+    if (outlets.length === 0) return undefined;
+    if (outlets.length === 1) {
+      return this.outletAccepts(outlets[0]!, entity) ? outlets[0]! : undefined;
     }
     const policy = spec.routing ?? 'firstAvailable';
     const len = outlets.length;
     if (policy === 'roundRobin') {
       for (let i = 0; i < len; i++) {
         const idx = (station.routeCursor + i) % len;
-        if (this.canAccept(outlets[idx].target)) {
+        if (this.outletAccepts(outlets[idx]!, entity)) {
           station.routeCursor = (idx + 1) % len;
-          return outlets[idx].target;
+          return outlets[idx]!;
         }
       }
       return undefined;
     }
     if (policy === 'shortestQueue') {
-      let best: StationRuntime | undefined;
+      let best: OutletRuntime | undefined;
       let bestWip = Infinity;
       for (const outlet of outlets) {
-        if (!this.canAccept(outlet.target)) continue;
+        if (!this.outletAccepts(outlet, entity)) continue;
         const wip = this.wipOf(outlet.target);
         if (wip < bestWip) {
           bestWip = wip;
-          best = outlet.target;
+          best = outlet;
         }
       }
       return best;
     }
     for (const outlet of outlets) {
-      if (this.canAccept(outlet.target)) return outlet.target;
+      if (this.outletAccepts(outlet, entity)) return outlet;
     }
     return undefined;
+  }
+
+  private stationAnchor(station: StationRuntime): [number, number, number] {
+    const [x, y, z] = station.spec.pose.position;
+    if (station.spec.kind === 'conveyor') {
+      const [, ry, rz] = station.spec.pose.rotation;
+      return [
+        x + station.spec.length * Math.cos(ry) * Math.cos(rz),
+        y,
+        z - station.spec.length * Math.sin(ry) * Math.cos(rz),
+      ];
+    }
+    return [x, y, z];
+  }
+
+  private dispatchTransport(
+    poolId: string,
+    entity: EntityRuntime,
+    from: StationRuntime,
+    to: StationRuntime,
+  ): void {
+    const fleet = this.fleets.get(poolId);
+    if (!fleet) {
+      to.reservedIncoming = Math.max(0, to.reservedIncoming - 1);
+      this.accept(to, entity);
+      return;
+    }
+
+    this.recordTrace('transport-dispatch', from.spec.id, `Dispatch ${poolId} -> ${to.spec.id} (#${entity.entityId})`);
+    fleet.pool.acquire({
+      owner: entity.entityId,
+      quantity: 1,
+      priority: 0,
+      start: () => {
+        const vehicleId = fleet.freeIds.shift();
+        const vehicle = fleet.vehicles.find((v) => v.vehicleId === vehicleId) ?? fleet.vehicles[0]!;
+        const pickupPos = this.stationAnchor(from);
+        const dropoffPos: [number, number, number] = [...to.spec.pose.position];
+        const vPos = this.interpolateVehiclePos(vehicle);
+        const distToPickup = Math.hypot(pickupPos[0] - vPos[0], pickupPos[2] - vPos[2]);
+        const travelPickup = vehicle.speed > 0 ? distToPickup / vehicle.speed : 0;
+
+        vehicle.state = 'toPickup';
+        vehicle.fromPos = vPos;
+        vehicle.toPos = pickupPos;
+        vehicle.startTime = this.simTime;
+        vehicle.arriveTime = this.simTime + travelPickup;
+        if (distToPickup > 1e-4) {
+          vehicle.yaw = Math.atan2(pickupPos[0] - vPos[0], pickupPos[2] - vPos[2]);
+        }
+
+        this.schedule(from, 'transport-pickup', travelPickup, () => {
+          vehicle.state = 'loading';
+          vehicle.fromPos = [...pickupPos];
+          vehicle.toPos = [...pickupPos];
+          vehicle.startTime = this.simTime;
+          vehicle.arriveTime = this.simTime + vehicle.loadTime;
+
+          this.schedule(from, 'transport-loaded', vehicle.loadTime, () => {
+            const distToDrop = Math.hypot(dropoffPos[0] - pickupPos[0], dropoffPos[2] - pickupPos[2]);
+            const travelDrop = vehicle.speed > 0 ? distToDrop / vehicle.speed : 0;
+            vehicle.state = 'toDropoff';
+            vehicle.carrying = entity;
+            vehicle.fromPos = [...pickupPos];
+            vehicle.toPos = dropoffPos;
+            vehicle.startTime = this.simTime;
+            vehicle.arriveTime = this.simTime + travelDrop;
+            if (distToDrop > 1e-4) {
+              vehicle.yaw = Math.atan2(dropoffPos[0] - pickupPos[0], dropoffPos[2] - pickupPos[2]);
+            }
+
+            this.schedule(to, 'transport-dropoff', travelDrop, () => {
+              vehicle.state = 'unloading';
+              vehicle.fromPos = [...dropoffPos];
+              vehicle.toPos = [...dropoffPos];
+              vehicle.startTime = this.simTime;
+              vehicle.arriveTime = this.simTime + vehicle.unloadTime;
+
+              this.schedule(to, 'transport-complete', vehicle.unloadTime, () => {
+                vehicle.carrying = undefined;
+                vehicle.state = 'idle';
+                to.reservedIncoming = Math.max(0, to.reservedIncoming - 1);
+                this.recordTrace('transport-complete', to.spec.id, `${poolId} delivered #${entity.entityId}`);
+                this.accept(to, entity);
+                fleet.freeIds.push(vehicle.vehicleId);
+                fleet.pool.release(entity.entityId, 1);
+                for (const waiting of to.waitingUpstream) this.transfers.add(waiting);
+              });
+            });
+          });
+        });
+      },
+    });
+  }
+
+  private earliestReadyRackSlot(station: StationRuntime): { slot: number; entity: EntityRuntime } | undefined {
+    if (!station.rackSlots?.size) return undefined;
+    let best: { slot: number; entity: EntityRuntime; readyAt: number } | undefined;
+    for (const [slot, entry] of station.rackSlots) {
+      if (entry.readyAt > this.simTime) continue;
+      if (!best || entry.readyAt < best.readyAt) {
+        best = { slot, entity: entry.entity, readyAt: entry.readyAt };
+      }
+    }
+    return best ? { slot: best.slot, entity: best.entity } : undefined;
+  }
+
+  private positionRackItem(station: StationRuntime, slot: number, entity: EntityRuntime): EntityRuntime {
+    const spec = station.spec;
+    if (spec.kind !== 'rack') return entity;
+    const perBay = spec.levels * spec.slotsPerBay;
+    const bay = Math.floor(slot / perBay);
+    const rem = slot % perBay;
+    const level = Math.floor(rem / spec.slotsPerBay);
+    const posInBay = rem % spec.slotsPerBay;
+    const lx = (bay - (spec.bays - 1) / 2) * 1.15 + (posInBay - (spec.slotsPerBay - 1) / 2) * 0.36;
+    const ly = 0.12 + level * 0.65;
+    const [x, y, z] = spec.pose.position;
+    const ry = spec.pose.rotation[1];
+    const wx = x + lx * Math.cos(ry);
+    const wz = z - lx * Math.sin(ry);
+    const updated: EntityRuntime = {
+      ...entity,
+      nodeId: spec.id,
+      stateCode: stateCodes[station.state],
+      position: [wx, y + ly, wz],
+      rotation: spec.pose.rotation,
+    };
+    this.activeEntities.set(updated.entityId, updated);
+    return updated;
   }
 
   private transfer(station: StationRuntime): void {
     const { spec } = station;
     const last = spec.kind === 'queue' && spec.discipline === 'LIFO';
+    const readyRack = spec.kind === 'rack' ? this.earliestReadyRackSlot(station) : undefined;
     const entity = spec.kind === 'queue'
       ? station.buffer[last ? station.buffer.length - 1 : 0]
-      : station.blockedOutbound;
+      : spec.kind === 'rack'
+        ? readyRack?.entity
+        : station.blockedOutbound;
     if (!entity) return;
     if (station.belt && !station.belt.running) return;
 
-    const target = this.selectOutlet(station);
-    if (!target) {
+    const outlet = this.selectOutlet(station, entity);
+    if (!outlet) {
       this.setState(station, station.reliability && !station.reliability.available ? 'down' : 'blocked');
       if (spec.kind === 'logic' && spec.logicType === 'Decide') {
         station.next?.waitingUpstream.add(station);
       } else {
-        for (const outlet of station.outlets) outlet.target.waitingUpstream.add(station);
+        for (const candidate of station.outlets) candidate.target.waitingUpstream.add(station);
       }
       return;
     }
 
+    const target = outlet.target;
     if (target.spec.kind === 'logic' && target.spec.logicType === 'ReleaseResource') {
       const pool = this.pools.get(target.spec.poolId ?? '');
       if (!pool) throw new Error('Missing resource pool for ' + target.spec.id);
       pool.assertCanRelease(entity.entityId, target.spec.quantity ?? 1);
     }
-    for (const outlet of station.outlets) outlet.target.waitingUpstream.delete(station);
+    for (const candidate of station.outlets) candidate.target.waitingUpstream.delete(station);
     if (spec.kind === 'queue') {
       if (last) station.buffer.pop();
       else station.buffer.shift();
       this.positionQueueItems(station);
+    } else if (spec.kind === 'rack' && readyRack) {
+      station.rackSlots!.delete(readyRack.slot);
     } else {
       if (station.belt) {
         this.advanceBelt(station);
@@ -447,7 +756,13 @@ export class SimEngine {
     }
     this.stats.updateWip(spec.id, -1);
     this.stats.recordStationDeparture(spec.id);
-    this.accept(target, entity);
+
+    if (outlet.transportPoolId && this.fleets.has(outlet.transportPoolId)) {
+      target.reservedIncoming++;
+      this.dispatchTransport(outlet.transportPoolId, entity, station, target);
+    } else {
+      this.accept(target, entity);
+    }
     for (const waiting of station.waitingUpstream) this.transfers.add(waiting);
 
     if (spec.kind === 'source') {
@@ -459,6 +774,13 @@ export class SimEngine {
     } else if (spec.kind === 'queue') {
       this.setState(station, 'idle');
       if (station.buffer.length > 0) this.transfers.add(station);
+    } else if (spec.kind === 'rack') {
+      const nextReady = this.earliestReadyRackSlot(station);
+      if (nextReady) {
+        this.transfers.add(station);
+      } else {
+        this.setState(station, station.rackSlots!.size > 0 ? 'idle' : 'starved');
+      }
     } else if (station.belt) {
       this.planBelt(station);
     } else if (station.pockets) {
@@ -477,6 +799,7 @@ export class SimEngine {
     if (spec.kind === 'sink') {
       this.activeEntities.delete(entity.entityId);
       this.stats.recordDeparture(spec.id, this.simTime - entity.createdAt);
+      this.recordTrace('sink', spec.id, `Completed #${entity.entityId} (${entity.entityType})`);
       return;
     }
 
@@ -486,6 +809,23 @@ export class SimEngine {
       station.buffer.push(moved);
       this.positionQueueItems(station);
       this.transfers.add(station);
+    } else if (spec.kind === 'rack') {
+      const cap = spec.bays * spec.levels * spec.slotsPerBay;
+      let freeSlot = 0;
+      while (freeSlot < cap && station.rackSlots!.has(freeSlot)) freeSlot++;
+      const positioned = this.positionRackItem(station, freeSlot, moved);
+      const dwell = spec.dwellTime ? this.sampleDuration(station, spec.dwellTime) : 0;
+      const readyAt = this.simTime + dwell;
+      station.rackSlots!.set(freeSlot, { entity: positioned, readyAt });
+      this.setState(station, 'idle');
+      if (dwell <= 0) {
+        this.transfers.add(station);
+      } else {
+        this.schedule(station, 'rack-release', dwell, () => {
+          this.recordTrace('rack-release', spec.id, `Slot ${freeSlot} ready (#${positioned.entityId})`);
+          this.transfers.add(station);
+        });
+      }
     } else if (spec.kind === 'processor') {
       station.active = moved;
       const requirement = spec.requiredResource;
@@ -513,8 +853,15 @@ export class SimEngine {
   private startProcessor(station: StationRuntime): void {
     const { spec } = station;
     if (spec.kind !== 'processor') return;
-    if (spec.setupTime) {
+    const currentType = station.active?.entityType;
+    const needsSetup = Boolean(spec.setupTime) && (
+      !spec.changeoverOnly ||
+      (station.lastEntityType !== undefined && station.lastEntityType !== currentType)
+    );
+    station.lastEntityType = currentType;
+    if (needsSetup && spec.setupTime) {
       const delay = this.sampleDuration(station, spec.setupTime);
+      this.recordTrace('setup', spec.id, `Changeover to ${currentType ?? 'default'} (${delay.toFixed(1)}s)`);
       this.startWork(station, 'setup', delay, () => this.process(station));
     } else {
       this.process(station);
@@ -527,6 +874,7 @@ export class SimEngine {
     const delay = this.sampleDuration(station, spec.processTime);
     this.startWork(station, 'processing', delay, () => {
       station.blockedOutbound = station.active;
+      this.recordTrace('process-complete', spec.id, `Finished #${station.active?.entityId ?? '?'}`);
       this.transfers.add(station);
       const requirement = spec.requiredResource;
       if (requirement) this.pools.get(requirement.poolId)!.release(station.active!.entityId, requirement.quantity);

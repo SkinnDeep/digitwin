@@ -36,13 +36,21 @@ export interface SimNodeBase {
   assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
 }
 
+export type VehicleKind = 'agv' | 'forklift' | 'operator' | 'robot';
+
+export interface SkuMixEntry {
+  entityType: string;
+  weight: number;
+}
+
 export type SimNode =
-  | (SimNodeBase & { kind: 'source'; interarrival: DistributionSpec; maxEntities?: number; entityType?: string })
+  | (SimNodeBase & { kind: 'source'; interarrival: DistributionSpec; maxEntities?: number; entityType?: string; skuMix?: SkuMixEntry[] })
   | (SimNodeBase & { kind: 'queue'; capacity: number; discipline: 'FIFO' | 'LIFO' })
   | (SimNodeBase & {
       kind: 'processor';
       processTime: DistributionSpec;
       setupTime?: DistributionSpec;
+      changeoverOnly?: boolean;
       requiredResource?: { poolId: string; quantity: number };
       reliability?: ReliabilitySpec;
       shifts?: ShiftWindow[];
@@ -51,6 +59,7 @@ export type SimNode =
   | (SimNodeBase & { kind: 'rotaryTable'; stations: number; indexTime: number; dwellTime: DistributionSpec })
   | (SimNodeBase & { kind: 'combiner'; batchSize: number; processTime: DistributionSpec })
   | (SimNodeBase & { kind: 'separator'; splitCount: number; processTime: DistributionSpec })
+  | (SimNodeBase & { kind: 'rack'; bays: number; levels: number; slotsPerBay: number; dwellTime?: DistributionSpec })
   | (SimNodeBase & { kind: 'sink' })
   | (SimNodeBase & {
       kind: 'logic';
@@ -66,6 +75,8 @@ export interface SimEdge {
   to: string;
   kind: 'material' | 'logic';
   weight?: number;
+  entityTypes?: string[];
+  transportPoolId?: string;
 }
 
 export interface ResourcePool {
@@ -73,6 +84,28 @@ export interface ResourcePool {
   name: string;
   capacity: number;
   pose?: Pose3D;
+  mobile?: boolean;
+  vehicleKind?: VehicleKind;
+  speed?: number;
+  loadTime?: number;
+  unloadTime?: number;
+}
+
+export interface TransporterPose {
+  vehicleId: number;
+  poolId: string;
+  vehicleKind: VehicleKind;
+  position: readonly [number, number, number];
+  rotation: readonly [number, number, number];
+  busy: boolean;
+  carryingEntityId?: number;
+}
+
+export interface EventTraceEntry {
+  time: number;
+  type: string;
+  nodeId: string;
+  detail: string;
 }
 
 export interface PlcTagBinding {

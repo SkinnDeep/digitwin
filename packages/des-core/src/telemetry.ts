@@ -1,9 +1,16 @@
 import type { EntityRuntime } from './engine.js';
-import { POSE_STRIDE } from './schema.js';
+import { POSE_STRIDE, type TransporterPose, type VehicleKind } from './schema.js';
 
 export type { TagBusHook } from './engine.js';
 
 type PoseFields = Pick<EntityRuntime, 'entityId' | 'position' | 'rotation' | 'stateCode'>;
+
+const VEHICLE_KIND_CODES: Record<VehicleKind, number> = {
+  agv: 0,
+  forklift: 1,
+  operator: 2,
+  robot: 3,
+};
 
 export class PoseBufferWriter {
   write(entities: ReadonlyArray<PoseFields>): Float32Array<ArrayBuffer> {
@@ -17,6 +24,20 @@ export class PoseBufferWriter {
       buffer.set(rotation, offset);
       offset += rotation.length;
       buffer[offset++] = stateCode;
+    }
+    return buffer;
+  }
+
+  writeTransporters(vehicles: ReadonlyArray<TransporterPose>): Float32Array<ArrayBuffer> {
+    const buffer = new Float32Array(vehicles.length * POSE_STRIDE);
+    let offset = 0;
+    for (const { vehicleId, position, rotation, vehicleKind, busy } of vehicles) {
+      buffer[offset++] = vehicleId;
+      buffer.set(position, offset);
+      offset += position.length;
+      buffer.set(rotation, offset);
+      offset += rotation.length;
+      buffer[offset++] = VEHICLE_KIND_CODES[vehicleKind] * 10 + (busy ? 1 : 0);
     }
     return buffer;
   }

@@ -43,11 +43,17 @@ const shift: Check = (value) =>
   value.startSec >= 0 && value.startSec < value.endSec;
 
 const nodeFields = new Map<string, Fields>([
-  ['source', { interarrival: distribution, maxEntities: optional(count), entityType: optional(string) }],
+  ['source', {
+    interarrival: distribution,
+    maxEntities: optional(count),
+    entityType: optional(string),
+    skuMix: optional(listOf(shape({ entityType: identifier, weight: positive }))),
+  }],
   ['queue', { capacity: count, discipline: oneOf('FIFO', 'LIFO') }],
   ['processor', {
     processTime: distribution,
     setupTime: optional(distribution),
+    changeoverOnly: optional(boolean),
     requiredResource: optional(shape({ poolId: identifier, quantity: positiveCount })),
     reliability: optional(shape({
       mtbf: distribution, mttr: distribution, preemptActive: optional(boolean),
@@ -58,6 +64,7 @@ const nodeFields = new Map<string, Fields>([
   ['rotaryTable', { stations: positiveCount, indexTime: nonnegative, dwellTime: distribution }],
   ['combiner', { batchSize: positiveCount, processTime: distribution }],
   ['separator', { splitCount: positiveCount, processTime: distribution }],
+  ['rack', { bays: positiveCount, levels: positiveCount, slotsPerBay: positiveCount, dwellTime: optional(distribution) }],
   ['sink', {}],
   ['logic', {
     logicType: oneOf('Batch', 'Split', 'AcquireResource', 'ReleaseResource', 'Decide'),
@@ -71,6 +78,8 @@ const edgeFields = {
   to: identifier,
   kind: oneOf('material', 'logic'),
   weight: optional(nonnegative),
+  entityTypes: optional(listOf(identifier)),
+  transportPoolId: optional(identifier),
 };
 const plcFields = {
   direction: oneOf('input', 'output'),
@@ -184,7 +193,8 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
     }
   }
 
-  for (const { value, path } of entries('edges')) {
+  const edges = entries('edges');
+  for (const { value, path } of edges) {
     checkFields(value, path, edgeFields);
     const { from, to } = value;
     if (string(from) && !nodeIds.has(from)) errors.push(`${path}.from references missing node "${from}"`);
@@ -194,8 +204,23 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
   }
 
   for (const { value, path } of entries('resources')) {
-    checkFields(value, path, { name: string, capacity: count, pose: optional(pose) });
+    checkFields(value, path, {
+      name: string,
+      capacity: count,
+      pose: optional(pose),
+      mobile: optional(boolean),
+      vehicleKind: optional(oneOf('agv', 'forklift', 'operator', 'robot')),
+      speed: optional(positive),
+      loadTime: optional(nonnegative),
+      unloadTime: optional(nonnegative),
+    });
     if (identifier(value.id)) poolIds.add(value.id);
+  }
+
+  for (const { value, path } of edges) {
+    if (string(value.transportPoolId) && !poolIds.has(value.transportPoolId)) {
+      errors.push(`${path}.transportPoolId references missing resource pool "${value.transportPoolId}"`);
+    }
   }
 
   for (const { value, path } of nodes) {

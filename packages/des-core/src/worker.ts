@@ -1,5 +1,5 @@
 import { SimEngine } from './engine.js';
-import type { KpiSnapshot, SimModelDocument } from './schema.js';
+import type { EventTraceEntry, KpiSnapshot, SimModelDocument } from './schema.js';
 import { PoseBufferWriter, type TagBusHook } from './telemetry.js';
 
 type TagValue = number | boolean;
@@ -16,7 +16,9 @@ export type WorkerInboundMessage =
 
 export type WorkerOutboundMessage =
   | { type: 'POSE_FRAME'; simTime: number; buffer: Float32Array }
+  | { type: 'TRANSPORTER_FRAME'; simTime: number; buffer: Float32Array }
   | { type: 'KPI_SNAPSHOT'; snapshot: KpiSnapshot }
+  | { type: 'EVENT_TRACE'; entries: EventTraceEntry[] }
   | { type: 'TAG_OUTPUTS'; writes: TagWrite[] }
   | { type: 'ERROR'; message: string };
 
@@ -106,9 +108,9 @@ export class SimWorkerHost {
           engine.runUntil(engine.simTime + msg.durationSec);
           this.startWallMs = this.elapsedMs;
           this.startSimTime = engine.simTime;
-          const buffer = this.poseWriter.write(engine.getActiveEntities());
-          this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+          this.emitPoseFrames(engine);
           this.postMessage({ type: 'KPI_SNAPSHOT', snapshot: engine.getKpiSnapshot() });
+          this.emitTrace(engine);
           this.flushTagWrites();
           break;
         }
@@ -118,9 +120,9 @@ export class SimWorkerHost {
           engine.step();
           this.startWallMs = this.elapsedMs;
           this.startSimTime = engine.simTime;
-          const buffer = this.poseWriter.write(engine.getActiveEntities());
-          this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+          this.emitPoseFrames(engine);
           this.postMessage({ type: 'KPI_SNAPSHOT', snapshot: engine.getKpiSnapshot() });
+          this.emitTrace(engine);
           this.flushTagWrites();
           break;
         }
@@ -152,12 +154,12 @@ export class SimWorkerHost {
         engine.runUntil(this.simTimeAt(sampleAtMs));
         if (sampleAtMs === poseAtMs) {
           this.nextPose++;
-          const buffer = this.poseWriter.write(engine.getActiveEntities());
-          this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+          this.emitPoseFrames(engine);
         }
         if (sampleAtMs === kpiAtMs) {
           this.nextKpi++;
           this.postMessage({ type: 'KPI_SNAPSHOT', snapshot: engine.getKpiSnapshot() });
+          this.emitTrace(engine);
         }
       }
       engine.runUntil(this.simTimeAt(endWallMs));
@@ -187,6 +189,23 @@ export class SimWorkerHost {
 
   private get nextPoseAtMs(): number {
     return this.nextPose * MS_PER_SECOND / POSE_HZ;
+  }
+
+  private emitPoseFrames(engine: SimEngine): void {
+    const buffer = this.poseWriter.write(engine.getActiveEntities());
+    this.postMessage({ type: 'POSE_FRAME', simTime: engine.simTime, buffer }, [buffer.buffer]);
+    const transporters = engine.getTransporters();
+    if (transporters.length > 0) {
+      const tBuffer = this.poseWriter.writeTransporters(transporters);
+      this.postMessage({ type: 'TRANSPORTER_FRAME', simTime: engine.simTime, buffer: tBuffer }, [tBuffer.buffer]);
+    }
+  }
+
+  private emitTrace(engine: SimEngine): void {
+    const entries = engine.getEventTrace();
+    if (entries.length > 0) {
+      this.postMessage({ type: 'EVENT_TRACE', entries: [...entries] });
+    }
   }
 
   private flushTagWrites(): void {
