@@ -21,7 +21,7 @@ test('loads the STEP worker WASM from the built site', async ({ page }) => {
   const require = createRequire(import.meta.url);
   const fixture = resolve(require.resolve('occt-import-js/package.json'), '../test/testfiles/simple-basic-cube/cube.stp');
   await page.goto('./');
-  await page.getByLabel('STEP Upload').setInputFiles(fixture);
+  await page.getByLabel(/STEP.*Upload/i).setInputFiles(fixture);
   await expect(page.getByRole('status').filter({ hasText: /Loaded \d+ validated mesh/ })).toBeVisible();
 });
 
@@ -68,4 +68,29 @@ test('template switching, object library authoring, property inspector edit, and
   await page.getByRole('button', { name: /run 8h shift/i }).click();
   await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 2000 });
   expect(pageErrors).toEqual([]);
+});
+
+test('AGV warehouse template runs 8h shift with mobile transporters, storage rack, and live event trace', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('./');
+  await page.getByLabel('Template Model').selectOption('agv-warehouse');
+  await expect(page.locator('.dt-subtitle')).toHaveText('Warehouse & AGV Fulfillment Center');
+
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 4000 });
+  await expect(page.getByLabel('Simulation Clock')).toContainText('08:00:00');
+
+  await page.getByRole('tab', { name: 'Trace' }).click();
+  const traceRegion = page.getByRole('region', { name: 'Simulation Event Trace' });
+  await expect(traceRegion).toBeVisible();
+  await expect(traceRegion.getByRole('row').nth(1)).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });

@@ -254,11 +254,16 @@ textarea:focus-visible {
 }
 
 .dt-split-pane {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   position: relative;
+}
+
+.dt-split-pane[hidden] {
+  display: none;
 }
 
 .dt-split-pane + .dt-split-pane {

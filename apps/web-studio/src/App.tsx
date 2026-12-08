@@ -444,29 +444,18 @@ export const App: React.FC = () => {
               Split 3D + 2D
             </button>
           </div>
-          <div className="dt-stage-body">
-            {activeTab === '3d' ? (
+          <div className={activeTab === 'split' ? 'dt-stage-body dt-split-stage' : 'dt-stage-body'}>
+            <div className="dt-split-pane" hidden={activeTab === 'flow'}>
               <Viewport3D
                 poseStore={poseBufferStore}
                 transporterStore={transporterBufferStore}
                 cadMeshes={cadMeshes}
                 cadRevision={cadRevision}
               />
-            ) : activeTab === 'flow' ? (
-              <ProcessFlowCanvas />
-            ) : (
-              <div className="dt-split-stage">
-                <div className="dt-split-pane">
-                  <Viewport3D
-                    poseStore={poseBufferStore}
-                    transporterStore={transporterBufferStore}
-                    cadMeshes={cadMeshes}
-                    cadRevision={cadRevision}
-                  />
-                </div>
-                <div className="dt-split-pane">
-                  <ProcessFlowCanvas />
-                </div>
+            </div>
+            {activeTab !== '3d' && (
+              <div className="dt-split-pane">
+                <ProcessFlowCanvas />
               </div>
             )}
           </div>
