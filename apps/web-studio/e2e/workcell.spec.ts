@@ -34,3 +34,38 @@ test('scans the showcase Soft-PLC binding and displays the command value', async
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(runCommand.getByRole('cell', { name: '—', exact: true })).toBeVisible();
 });
+
+test('reset clears KPIs and fast-forward continues cleanly without reverting', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 2000 });
+
+  await page.getByRole('button', { name: /^reset$/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).toHaveText('0');
+
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 2000 });
+});
+
+test('template switching, object library authoring, property inspector edit, and split view work cleanly', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.goto('./');
+  await page.getByLabel('Template Model').selectOption('parallel-cnc');
+  await expect(page.locator('.dt-subtitle')).toHaveText('Parallel CNC Job Shop');
+
+  await page.getByRole('tab', { name: 'Split 3D + 2D' }).click();
+  await expect(page.getByRole('region', { name: 'Process flow editor' })).toBeVisible();
+
+  await page.getByRole('button', { name: /\+ Processor/i }).click();
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  const nameInput = page.getByLabel('Station Name');
+  await expect(nameInput).toBeVisible();
+  await nameInput.fill('CNC Mill 4');
+
+  await page.getByRole('tab', { name: 'Dashboards' }).click();
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 2000 });
+  expect(pageErrors).toEqual([]);
+});
