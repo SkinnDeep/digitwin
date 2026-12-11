@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { Canvas, createPortal, useFrame, useThree } from '@react-three/fiber';
 import { Bounds, Grid, Html, Line, OrbitControls, TransformControls } from '@react-three/drei';
-import type { Pose3D, SimNode, StationState } from '@digitwin/des-core';
+import {
+  buildModelObstacles,
+  computeAStarPath,
+  type Pose3D,
+  type SimNode,
+  type StationState,
+} from '@digitwin/des-core';
 import { BufferAttribute, BufferGeometry, Color, TextureLoader, type Group, type Mesh, type Texture } from 'three';
 import type { TessellatedMeshPayload } from '../cad/stepValidation.js';
 import { connectFlowEdge } from '../flow/flowSync.js';
@@ -43,11 +49,14 @@ function entryAnchor(node: SimNode): [number, number, number] {
 }
 
 function FlowConnectors() {
-  const nodes = useStudioStore((state) => state.document.nodes);
-  const edges = useStudioStore((state) => state.document.edges);
+  const doc = useStudioStore((state) => state.document);
+  const nodes = doc.nodes;
+  const edges = doc.edges;
+  const navigation = doc.navigation;
 
   const lines = useMemo(() => {
     const byId = new Map(nodes.map((node) => [node.id, node]));
+    const useAStar = Boolean(navigation?.enableAStar || (navigation?.barriers?.length ?? 0) > 0);
     return edges
       .filter((edge) => edge.kind === 'material')
       .flatMap((edge) => {
@@ -56,15 +65,49 @@ function FlowConnectors() {
         if (!from || !to) return [];
         const start = exitAnchor(from);
         const end = entryAnchor(to);
+
+        let points3D: Array<[number, number, number]>;
+        if (edge.waypoints?.length) {
+          points3D = [
+            start,
+            ...edge.waypoints.map(([wx, wz]): [number, number, number] => [wx, 0.08, wz]),
+            end,
+          ];
+        } else if (edge.transportPoolId && useAStar) {
+          const obstacles = buildModelObstacles(doc, new Set([from.id, to.id]));
+          const astar = computeAStarPath(
+            [start[0], start[2]],
+            [end[0], end[2]],
+            obstacles,
+            navigation?.gridResolution ?? 0.5,
+          );
+          points3D = astar.map(([px, pz]): [number, number, number] => [px, 0.08, pz]);
+        } else {
+          points3D = [start, end];
+        }
+
+        let bestSegIdx = 0;
+        let bestLen = -1;
+        for (let i = 1; i < points3D.length; i++) {
+          const a = points3D[i - 1]!;
+          const b = points3D[i]!;
+          const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (len > bestLen) {
+            bestLen = len;
+            bestSegIdx = i - 1;
+          }
+        }
+        const segA = points3D[bestSegIdx]!;
+        const segB = points3D[bestSegIdx + 1] ?? segA;
         const mid: [number, number, number] = [
-          (start[0] + end[0]) / 2,
-          (start[1] + end[1]) / 2,
-          (start[2] + end[2]) / 2,
+          (segA[0] + segB[0]) / 2,
+          (segA[1] + segB[1]) / 2,
+          (segA[2] + segB[2]) / 2,
         ];
-        const yaw = Math.atan2(end[0] - start[0], end[2] - start[2]);
-        return [{ id: edge.id, start, end, mid, yaw, hasTransport: Boolean(edge.transportPoolId) }];
+        const yaw = Math.atan2(segB[0] - segA[0], segB[2] - segA[2]);
+        return [{ id: edge.id, points: points3D, mid, yaw, hasTransport: Boolean(edge.transportPoolId) }];
       });
-  }, [nodes, edges]);
+  }, [doc, nodes, edges, navigation]);
 
   return (
     <>
@@ -72,7 +115,7 @@ function FlowConnectors() {
         <group key={line.id}>
           {line.hasTransport ? (
             <Line
-              points={[line.start, line.end]}
+              points={line.points}
               color="#d97706"
               lineWidth={2}
               dashed
@@ -80,7 +123,7 @@ function FlowConnectors() {
               gapSize={0.14}
             />
           ) : (
-            <Line points={[line.start, line.end]} color="#3a6678" lineWidth={1.6} />
+            <Line points={line.points} color="#3a6678" lineWidth={1.6} />
           )}
           <mesh position={line.mid} rotation={[Math.PI / 2, 0, -line.yaw]}>
             <coneGeometry args={[0.07, 0.18, 8]} />
@@ -89,6 +132,63 @@ function FlowConnectors() {
         </group>
       ))}
     </>
+  );
+}
+
+function FloorBarriers({ showLabels }: { showLabels: boolean }) {
+  const barriers = useStudioStore((state) => state.document.navigation?.barriers ?? []);
+  if (barriers.length === 0) return null;
+  return (
+    <group>
+      {barriers.map((barrier) => (
+        <group key={barrier.id} position={[barrier.x, 0, barrier.z]}>
+          <mesh position={[0, -0.77, 0]}>
+            <boxGeometry args={[barrier.width, 0.22, barrier.depth]} />
+            <meshStandardMaterial color="#334155" roughness={0.65} metalness={0.3} />
+          </mesh>
+          <mesh position={[0, -0.6, 0]}>
+            <boxGeometry args={[barrier.width + 0.04, 0.08, barrier.depth + 0.04]} />
+            <meshStandardMaterial color="#d97706" roughness={0.45} metalness={0.2} />
+          </mesh>
+          {showLabels && barrier.name && (
+            <Html position={[0, -0.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
+              <div className="dt-3d-label">{barrier.name}</div>
+            </Html>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function BottleneckHeatmap({ visible }: { visible: boolean }) {
+  const nodes = useStudioStore((state) => state.document.nodes);
+  const kpiSnapshot = useStudioStore((state) => state.kpiSnapshot);
+  if (!visible || !kpiSnapshot) return null;
+
+  const totalTime = Math.max(1e-6, kpiSnapshot.simTime);
+  return (
+    <group>
+      {nodes.map((node) => {
+        const station = kpiSnapshot.stations[node.id];
+        if (!station) return null;
+        const blockedRatio = station.stateDurations.blocked / totalTime;
+        const downRatio = station.stateDurations.down / totalTime;
+        const pressure = Math.min(1, Math.max(station.utilization, blockedRatio + downRatio));
+        const color = pressure >= 0.8 ? '#ef4444' : pressure >= 0.55 ? '#f59e0b' : '#22c55e';
+        const radius = 1.0 + pressure * 1.5;
+        return (
+          <mesh
+            key={`heat-${node.id}`}
+            position={[node.pose.position[0], -0.865, node.pose.position[2]]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <circleGeometry args={[radius, 32]} />
+            <meshBasicMaterial color={color} transparent opacity={0.32} depthWrite={false} />
+          </mesh>
+        );
+      })}
+    </group>
   );
 }
 
@@ -337,6 +437,7 @@ export const Viewport3D: FC<{
   const [connectMode, setConnectMode] = useState(false);
   const [connectSourceId, setConnectSourceId] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const [viewPreset, setViewPreset] = useState<ViewPreset>('iso');
   const [presetTick, setPresetTick] = useState(0);
   const [fitTick, setFitTick] = useState(0);
@@ -416,6 +517,18 @@ export const Viewport3D: FC<{
         >
           Labels
         </button>
+        <button
+          type="button"
+          className={`dt-hud-btn${showHeatmap ? ' is-active' : ''}`}
+          onClick={() => setShowHeatmap((prev) => !prev)}
+        >
+          Heatmap
+        </button>
+        {showHeatmap && (
+          <span className="dt-badge" aria-label="Heatmap Legend">
+            Util: Green &lt;55% · Amber 55-80% · Red &gt;80%
+          </span>
+        )}
         {floorOverlay && (
           <button
             type="button"
@@ -476,6 +589,8 @@ export const Viewport3D: FC<{
                 ),
             )}
             <FlowConnectors />
+            <FloorBarriers showLabels={showLabels} />
+            <BottleneckHeatmap visible={showHeatmap} />
             {cadMeshes?.map((data, index) => <ImportedMesh key={index} data={data} />)}
           </group>
         </Bounds>
