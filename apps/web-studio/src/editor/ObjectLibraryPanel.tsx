@@ -20,7 +20,18 @@ const EQUIPMENT_ITEMS: Array<{ kind: CreatableNodeKind; label: string }> = [
   { kind: 'sink', label: 'Sink' },
 ];
 
-const LOGIC_ITEMS = ['Decide', 'Batch', 'Split', 'AcquireResource', 'ReleaseResource'] as const;
+const LOGIC_ITEMS = [
+  'Decide',
+  'Batch',
+  'Split',
+  'AcquireResource',
+  'ReleaseResource',
+  'AssignLabels',
+  'Delay',
+  'CustomCode',
+  'PushToList',
+  'PullFromList',
+] as const;
 
 export const ObjectLibraryPanel: React.FC = () => {
   const selectedNodeId = useStudioStore((state) => state.selectedNodeId);

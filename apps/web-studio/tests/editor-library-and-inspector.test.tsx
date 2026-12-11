@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { validateModel } from '@digitwin/des-core';
 import { ObjectLibraryPanel } from '../src/editor/ObjectLibraryPanel.js';
 import { PropertyInspector } from '../src/editor/PropertyInspector.js';
+import { TablesAndScriptsDrawer } from '../src/editor/TablesAndScriptsDrawer.js';
 import { useStudioStore } from '../src/state/studioStore.js';
 import { createManufacturingWorkcellModel } from '../src/templates/manufacturingWorkcell.js';
 
@@ -54,5 +55,44 @@ describe('ObjectLibraryPanel & PropertyInspector', () => {
     const capInput = screen.getByLabelText(`Pool capacity ${newPool.id}`);
     fireEvent.change(capInput, { target: { value: '3' } });
     expect(useStudioStore.getState().document.resources.at(-1)?.capacity).toBe(3);
+  });
+
+  it('authors Global Tables, Parameters, FlexScript test evaluation, and station triggers cleanly', () => {
+    const base = createManufacturingWorkcellModel();
+    useStudioStore.getState().loadDocument(base);
+    useStudioStore.getState().setSelectedNode('proc-inspect');
+
+    render(
+      <>
+        <PropertyInspector />
+        <TablesAndScriptsDrawer />
+      </>,
+    );
+
+    const onEntryBox = screen.getByLabelText('OnEntry Script') as HTMLTextAreaElement;
+    fireEvent.blur(onEntryBox, { target: { value: 'item.checked = true;' } });
+    expect(useStudioStore.getState().document.nodes.find((n) => n.id === 'proc-inspect')?.triggers?.onEntry).toBe(
+      'item.checked = true;',
+    );
+
+    // Invalid script syntax does not corrupt validated document
+    fireEvent.blur(onEntryBox, { target: { value: 'if ( {' } });
+    expect(useStudioStore.getState().document.nodes.find((n) => n.id === 'proc-inspect')?.triggers?.onEntry).toBe(
+      'item.checked = true;',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /\+ Add Global Table/i }));
+    expect(useStudioStore.getState().document.tables?.length).toBe(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Parameters' }));
+    fireEvent.click(screen.getByRole('button', { name: /\+ Add Parameter/i }));
+    expect(useStudioStore.getState().document.parameters?.TargetCycleMult).toBe(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Script Console' }));
+    fireEvent.change(screen.getByLabelText('FlexScript code'), {
+      target: { value: 'setLabel("tag", 42); return param("TargetCycleMult") + 9;' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Run Test Script/i }));
+    expect(screen.getByRole('status').textContent).toContain('Return: 10');
   });
 });

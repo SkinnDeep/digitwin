@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import type { DistributionSpec, RoutingPolicy, SimNode, SkuMixEntry, VehicleKind } from '@digitwin/des-core';
+import {
+  validateFlexScript,
+  type DistributionSpec,
+  type NodeTriggers,
+  type RoutingPolicy,
+  type SimNode,
+  type SkuMixEntry,
+  type VehicleKind,
+} from '@digitwin/des-core';
 import { connectFlowEdge, removeFlowElements, removeFlowNodes } from '../flow/flowSync.js';
 import { useStudioStore } from '../state/studioStore.js';
 import {
@@ -749,6 +757,31 @@ export const PropertyInspector: React.FC = () => {
               />
             </label>
             <label className="dt-field">
+              <span>Process Time Expr (FlexScript)</span>
+              <input
+                type="text"
+                aria-label="Process Time Expr"
+                defaultValue={selectedNode.processTimeExpr ?? ''}
+                key={`${selectedNode.id}:ptExpr`}
+                placeholder='e.g. lookup("SkuSpecTable", "sku", item.type, "cycleSec")'
+                onBlur={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) {
+                    patchNode((n) => {
+                      if (n.kind !== 'processor') return n;
+                      const copy = { ...n };
+                      delete copy.processTimeExpr;
+                      return copy;
+                    });
+                    return;
+                  }
+                  if (validateFlexScript(raw).ok) {
+                    patchNode((n) => (n.kind === 'processor' ? { ...n, processTimeExpr: raw } : n));
+                  }
+                }}
+              />
+            </label>
+            <label className="dt-field">
               <span>Setup Time (s, 0 = off)</span>
               <input
                 type="number"
@@ -1134,8 +1167,236 @@ export const PropertyInspector: React.FC = () => {
               </select>
             </label>
           )}
+          {selectedNode.logicType === 'Decide' && (
+            <>
+              <label className="dt-field">
+                <span>Decide Mode</span>
+                <select
+                  className="dt-select"
+                  aria-label="Decide Mode"
+                  value={selectedNode.decideMode ?? 'weighted'}
+                  onChange={(e) => {
+                    const decideMode = e.target.value as 'weighted' | 'condition' | 'byLabel';
+                    patchNode((n) => (n.kind === 'logic' ? { ...n, decideMode } : n));
+                  }}
+                >
+                  <option value="weighted">Weighted Random</option>
+                  <option value="condition">Condition Expression</option>
+                  <option value="byLabel">By Entity Label / SKU</option>
+                </select>
+              </label>
+              {(selectedNode.decideMode ?? 'weighted') === 'condition' && (
+                <label className="dt-field" style={{ gridColumn: '1 / -1' }}>
+                  <span>Condition Expr (True → port 1, False → port 2)</span>
+                  <input
+                    type="text"
+                    aria-label="Decide Condition Expr"
+                    defaultValue={selectedNode.conditionExpr ?? ''}
+                    key={`${selectedNode.id}:condExpr`}
+                    placeholder="item.defect == true"
+                    onBlur={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw || validateFlexScript(raw).ok) {
+                        patchNode((n) =>
+                          n.kind === 'logic' ? { ...n, conditionExpr: raw || undefined } : n,
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              )}
+              {selectedNode.decideMode === 'byLabel' && (
+                <label className="dt-field">
+                  <span>Label Name</span>
+                  <input
+                    type="text"
+                    aria-label="Decide Label Name"
+                    defaultValue={selectedNode.labelName ?? 'type'}
+                    key={`${selectedNode.id}:lblName`}
+                    onBlur={(e) => {
+                      const raw = e.target.value.trim() || 'type';
+                      patchNode((n) => (n.kind === 'logic' ? { ...n, labelName: raw } : n));
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          )}
+          {selectedNode.logicType === 'AssignLabels' && (
+            <label className="dt-field" style={{ gridColumn: '1 / -1' }}>
+              <span>Label Assignments (one per line: key = expr)</span>
+              <textarea
+                aria-label="Label Assignments"
+                rows={4}
+                style={{ fontFamily: 'monospace', fontSize: 12 }}
+                defaultValue={(selectedNode.labelAssignments ?? [])
+                  .map((a) => `${a.key} = ${a.expr}`)
+                  .join('\n')}
+                key={`${selectedNode.id}:assigns`}
+                onBlur={(e) => {
+                  const parsed: Array<{ key: string; expr: string }> = [];
+                  for (const line of e.target.value.split('\n')) {
+                    const eq = line.indexOf('=');
+                    if (eq <= 0) continue;
+                    const key = line.slice(0, eq).trim();
+                    const expr = line.slice(eq + 1).trim();
+                    if (key && expr && validateFlexScript(expr).ok) {
+                      parsed.push({ key, expr });
+                    }
+                  }
+                  patchNode((n) =>
+                    n.kind === 'logic' ? { ...n, labelAssignments: parsed } : n,
+                  );
+                }}
+              />
+            </label>
+          )}
+          {selectedNode.logicType === 'Delay' && (
+            <>
+              <label className="dt-field">
+                <span>Delay (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  value={selectedNode.delay?.type === 'constant' ? selectedNode.delay.value : 5}
+                  onChange={(e) => {
+                    const value = Math.max(0, Number(e.target.value));
+                    if (Number.isFinite(value)) {
+                      patchNode((n) =>
+                        n.kind === 'logic' ? { ...n, delay: { type: 'constant', value } } : n,
+                      );
+                    }
+                  }}
+                />
+              </label>
+              <label className="dt-field">
+                <span>Delay Expr (optional)</span>
+                <input
+                  type="text"
+                  aria-label="Delay Expr"
+                  defaultValue={selectedNode.delayExpr ?? ''}
+                  key={`${selectedNode.id}:delayExpr`}
+                  onBlur={(e) => {
+                    const raw = e.target.value.trim();
+                    if (!raw || validateFlexScript(raw).ok) {
+                      patchNode((n) =>
+                        n.kind === 'logic' ? { ...n, delayExpr: raw || undefined } : n,
+                      );
+                    }
+                  }}
+                />
+              </label>
+            </>
+          )}
+          {selectedNode.logicType === 'CustomCode' && (
+            <label className="dt-field" style={{ gridColumn: '1 / -1' }}>
+              <span>CustomCode FlexScript</span>
+              <textarea
+                aria-label="CustomCode FlexScript"
+                rows={4}
+                style={{ fontFamily: 'monospace', fontSize: 12 }}
+                defaultValue={selectedNode.code ?? ''}
+                key={`${selectedNode.id}:customCode`}
+                onBlur={(e) => {
+                  const raw = e.target.value;
+                  if (!raw.trim() || validateFlexScript(raw).ok) {
+                    patchNode((n) => (n.kind === 'logic' ? { ...n, code: raw || undefined } : n));
+                  }
+                }}
+              />
+            </label>
+          )}
+          {(selectedNode.logicType === 'PushToList' ||
+            selectedNode.logicType === 'PullFromList') && (
+            <>
+              <label className="dt-field">
+                <span>List Name</span>
+                <input
+                  type="text"
+                  aria-label="List Name"
+                  defaultValue={selectedNode.listName ?? 'DefaultList'}
+                  key={`${selectedNode.id}:listName`}
+                  onBlur={(e) => {
+                    const listName = e.target.value.trim() || 'DefaultList';
+                    patchNode((n) => (n.kind === 'logic' ? { ...n, listName } : n));
+                  }}
+                />
+              </label>
+              {selectedNode.logicType === 'PullFromList' && (
+                <label className="dt-field">
+                  <span>Pull Query (optional)</span>
+                  <input
+                    type="text"
+                    aria-label="Pull Query"
+                    defaultValue={selectedNode.pullQuery ?? ''}
+                    key={`${selectedNode.id}:pullQuery`}
+                    placeholder="item.defect == false"
+                    onBlur={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw || validateFlexScript(raw).ok) {
+                        patchNode((n) =>
+                          n.kind === 'logic' ? { ...n, pullQuery: raw || undefined } : n,
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          )}
         </div>
       )}
+
+      <div className="dt-chart-block">
+        <h3 className="dt-chart-title">FlexScript Triggers</h3>
+        <div className="dt-exp-form">
+          {(
+            [
+              ...(selectedNode.kind === 'source'
+                ? [['onCreation', 'OnCreation Script'] as const]
+                : []),
+              ['onEntry', 'OnEntry Script'] as const,
+              ...(selectedNode.kind === 'processor'
+                ? [['onProcessFinish', 'OnProcessFinish Script'] as const]
+                : []),
+              ...(selectedNode.kind !== 'sink'
+                ? [['onExit', 'OnExit Script'] as const]
+                : []),
+            ] satisfies ReadonlyArray<readonly [keyof NodeTriggers, string]>
+          ).map(([trigKey, label]) => {
+            const currentVal = selectedNode.triggers?.[trigKey] ?? '';
+            return (
+              <label key={trigKey} className="dt-field" style={{ gridColumn: '1 / -1' }}>
+                <span>{label}</span>
+                <textarea
+                  aria-label={label}
+                  rows={2}
+                  style={{ fontFamily: 'monospace', fontSize: 11 }}
+                  defaultValue={currentVal}
+                  key={`${selectedNode.id}:trig:${trigKey}:${currentVal}`}
+                  placeholder="// e.g. item.inspected = true;"
+                  onBlur={(e) => {
+                    const raw = e.target.value;
+                    if (raw.trim() && !validateFlexScript(raw).ok) return;
+                    patchNode((n) => {
+                      const nextTriggers: NodeTriggers = { ...(n.triggers ?? {}) };
+                      if (!raw.trim()) delete nextTriggers[trigKey];
+                      else nextTriggers[trigKey] = raw;
+                      if (Object.keys(nextTriggers).length === 0) {
+                        const copy = { ...n };
+                        delete copy.triggers;
+                        return copy;
+                      }
+                      return { ...n, triggers: nextTriggers };
+                    });
+                  }}
+                />
+              </label>
+            );
+          })}
+        </div>
+      </div>
 
       {selectedNode.kind !== 'sink' && (
         <div className="dt-chart-block">

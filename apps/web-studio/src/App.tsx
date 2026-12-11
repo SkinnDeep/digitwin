@@ -9,6 +9,7 @@ import { EventTracePanel } from './dashboard/EventTracePanel.js';
 import { ExperimentDrawer } from './dashboard/ExperimentDrawer.js';
 import { ObjectLibraryPanel } from './editor/ObjectLibraryPanel.js';
 import { PropertyInspector } from './editor/PropertyInspector.js';
+import { TablesAndScriptsDrawer } from './editor/TablesAndScriptsDrawer.js';
 import { ProcessFlowCanvas } from './flow/ProcessFlowCanvas.js';
 import { removeFlowNodes } from './flow/flowSync.js';
 import { PlcTagDrawer } from './plc/PlcTagDrawer.js';
@@ -42,7 +43,9 @@ export const App: React.FC = () => {
   const setSpeed = useStudioStore((state) => state.setSpeed);
 
   const [activeTab, setActiveTab] = useState<'3d' | 'flow' | 'split'>('3d');
-  const [railTab, setRailTab] = useState<'kpis' | 'properties' | 'experiment' | 'trace' | 'plc' | 'vision'>('kpis');
+  const [railTab, setRailTab] = useState<
+    'kpis' | 'properties' | 'experiment' | 'trace' | 'scripts' | 'plc' | 'vision'
+  >('kpis');
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [templateId, setTemplateId] = useState(MODEL_TEMPLATES[0]!.id);
   const [error, setError] = useState<string | null>(null);
@@ -502,6 +505,15 @@ export const App: React.FC = () => {
             <button
               type="button"
               role="tab"
+              aria-selected={railTab === 'scripts'}
+              className="dt-tab"
+              onClick={() => setRailTab('scripts')}
+            >
+              Scripts &amp; Tables
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={railTab === 'plc'}
               className="dt-tab"
               onClick={() => setRailTab('plc')}
@@ -526,6 +538,8 @@ export const App: React.FC = () => {
             <ExperimentDrawer />
           ) : railTab === 'trace' ? (
             <EventTracePanel />
+          ) : railTab === 'scripts' ? (
+            <TablesAndScriptsDrawer />
           ) : railTab === 'vision' ? (
             <VisionAiDrawer />
           ) : null}
