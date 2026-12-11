@@ -94,3 +94,35 @@ test('AGV warehouse template runs 8h shift with mobile transporters, storage rac
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('Cross-Dock A* Sortation Hub runs 8h shift with heatmap, financials, SKU breakdown, advisor, and HTML report export', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('./');
+  await page.getByLabel('Template Model').selectOption('ecommerce-sortation');
+  await expect(page.locator('.dt-subtitle')).toHaveText('Cross-Dock & A* AGV Sortation Hub');
+
+  await page.getByRole('button', { name: 'Heatmap' }).click();
+  await expect(page.getByLabel('Heatmap Legend')).toBeVisible();
+
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 5000 });
+
+  await expect(page.getByTestId('kpi-net-profit')).toBeVisible();
+  await expect(page.getByText('SKU-EXPRESS')).toBeVisible();
+  await expect(page.getByText(/Bottleneck Advisor/i)).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /export report/i }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.html$/);
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

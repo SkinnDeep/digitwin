@@ -136,8 +136,8 @@ function FlowConnectors() {
 }
 
 function FloorBarriers({ showLabels }: { showLabels: boolean }) {
-  const barriers = useStudioStore((state) => state.document.navigation?.barriers ?? []);
-  if (barriers.length === 0) return null;
+  const barriers = useStudioStore((state) => state.document.navigation?.barriers);
+  if (!barriers || barriers.length === 0) return null;
   return (
     <group>
       {barriers.map((barrier) => (
