@@ -19,7 +19,7 @@ import { useStudioStore } from '../state/studioStore.js';
 import type { ExperimentWorkerRequest, ExperimentWorkerResponse } from '../workers/experiment.worker.js';
 import { downloadCsvFile, exportKpiToCsv } from './exporters.js';
 import {
-  buildSweepCandidates,
+  buildGridSweepCandidates,
   rankOptimizationResults,
   type OptimizerGoal,
   type RankedOptimizationCandidate,
@@ -111,6 +111,10 @@ export const ExperimentDrawer: React.FC = () => {
   const [optValuesText, setOptValuesText] = useState('1, 2, 3, 4');
   const [optGoal, setOptGoal] = useState<OptimizerGoal>('maxThroughput');
   const [optRanked, setOptRanked] = useState<RankedOptimizationCandidate[]>([]);
+  const [optEnableGrid, setOptEnableGrid] = useState(false);
+  const [optKind2, setOptKind2] = useState<ScenarioOverride['kind']>('processTimeScale');
+  const [optTarget2, setOptTarget2] = useState('');
+  const [optValuesText2, setOptValuesText2] = useState('0.8, 1.0');
 
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -153,6 +157,22 @@ export const ExperimentDrawer: React.FC = () => {
       .map((n) => ({ id: n.id, label: n.name }));
   })();
   const resolvedOptTarget = optChoices.find((c) => c.id === optTarget)?.id ?? optChoices[0]?.id ?? '';
+
+  const optChoices2 = (() => {
+    if (optKind2 === 'resourceCapacity') {
+      return document.resources.map((r) => ({ id: r.id, label: `${r.name} (cap ${r.capacity})` }));
+    }
+    if (optKind2 === 'conveyorSpeed') {
+      return document.nodes.filter((n) => n.kind === 'conveyor').map((n) => ({ id: n.id, label: n.name }));
+    }
+    if (optKind2 === 'queueCapacity') {
+      return document.nodes.filter((n) => n.kind === 'queue').map((n) => ({ id: n.id, label: n.name }));
+    }
+    return document.nodes
+      .filter((n) => n.kind === 'processor' || n.kind === 'combiner' || n.kind === 'separator')
+      .map((n) => ({ id: n.id, label: n.name }));
+  })();
+  const resolvedOptTarget2 = optChoices2.find((c) => c.id === optTarget2)?.id ?? optChoices2[0]?.id ?? '';
 
   const buildConfig = (): ExperimentConfig => ({
     id: defaultConfig?.id ?? 'exp-1',
@@ -230,14 +250,30 @@ export const ExperimentDrawer: React.FC = () => {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isFinite(n) && n > 0);
     const config = buildConfig();
-    const candidates = buildSweepCandidates({
-      targetKind: optKind,
-      targetId: resolvedOptTarget,
-      values,
-      replications: config.replications,
-      runDuration: config.runDuration,
-      warmupDuration: config.warmupDuration,
-    });
+    const values2 = optValuesText2
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const candidates = buildGridSweepCandidates(
+      {
+        targetKind: optKind,
+        targetId: resolvedOptTarget,
+        values,
+        replications: config.replications,
+        runDuration: config.runDuration,
+        warmupDuration: config.warmupDuration,
+      },
+      optEnableGrid && resolvedOptTarget2
+        ? {
+            targetKind: optKind2,
+            targetId: resolvedOptTarget2,
+            values: values2,
+            replications: config.replications,
+            runDuration: config.runDuration,
+            warmupDuration: config.warmupDuration,
+          }
+        : undefined,
+    );
     if (candidates.length === 0) {
       setError('Enter one or more positive candidate numbers (e.g. 1, 2, 3, 4).');
       return;
@@ -466,8 +502,67 @@ export const ExperimentDrawer: React.FC = () => {
               <option value="maxThroughput">Maximize Throughput</option>
               <option value="minLeadTime">Minimize Lead Time</option>
               <option value="maxOee">Maximize OEE</option>
+              <option value="maxProfit">Maximize Net Profit</option>
+              <option value="minCostPerUnit">Minimize Cost / Unit</option>
             </select>
           </label>
+          <label className="dt-library-check">
+            <input
+              type="checkbox"
+              checked={optEnableGrid}
+              onChange={(e) => setOptEnableGrid(e.target.checked)}
+            />
+            <span>Enable 2-Parameter Grid (DOE)</span>
+          </label>
+          {optEnableGrid && (
+            <>
+              <label className="dt-field">
+                <span>Parameter 2</span>
+                <select
+                  className="dt-select"
+                  aria-label="Optimizer parameter 2"
+                  value={optKind2}
+                  onChange={(e) => {
+                    setOptKind2(e.target.value as ScenarioOverride['kind']);
+                    setOptTarget2('');
+                  }}
+                >
+                  <option value="resourceCapacity">Resource / Fleet Capacity</option>
+                  <option value="processTimeScale">Process Time Scale (x)</option>
+                  <option value="conveyorSpeed">Conveyor Speed (m/s)</option>
+                  <option value="queueCapacity">Queue Capacity</option>
+                </select>
+              </label>
+              <label className="dt-field">
+                <span>Target 2</span>
+                <select
+                  className="dt-select"
+                  aria-label="Optimizer target 2"
+                  value={resolvedOptTarget2}
+                  onChange={(e) => setOptTarget2(e.target.value)}
+                >
+                  {optChoices2.length === 0 ? (
+                    <option value="">No matching targets</option>
+                  ) : (
+                    optChoices2.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+              <label className="dt-field">
+                <span>Values 2</span>
+                <input
+                  type="text"
+                  aria-label="Sweep values 2"
+                  value={optValuesText2}
+                  onChange={(e) => setOptValuesText2(e.target.value)}
+                />
+              </label>
+            </>
+          )}
           <button
             type="button"
             className="dt-btn dt-btn-primary"
@@ -496,6 +591,7 @@ export const ExperimentDrawer: React.FC = () => {
                   <th>Mean Out</th>
                   <th>Lead Time</th>
                   <th>OEE</th>
+                  {optRanked[0]?.result.summary.netProfit !== undefined && <th>Net Profit</th>}
                 </tr>
               </thead>
               <tbody>
@@ -506,6 +602,9 @@ export const ExperimentDrawer: React.FC = () => {
                     <td>{entry.result.summary.throughput.mean.toFixed(1)}</td>
                     <td>{entry.result.summary.meanLeadTime.mean.toFixed(2)}s</td>
                     <td>{(entry.result.summary.oee.mean * 100).toFixed(1)}%</td>
+                    {optRanked[0]?.result.summary.netProfit !== undefined && (
+                      <td>${entry.result.summary.netProfit?.mean.toFixed(0)}</td>
+                    )}
                   </tr>
                 ))}
               </tbody>

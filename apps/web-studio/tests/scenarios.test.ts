@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runExperiment, validateModel } from '@digitwin/des-core';
 import {
+  buildGridSweepCandidates,
   buildSweepCandidates,
   rankOptimizationResults,
   scoreExperimentResult,
@@ -71,5 +72,45 @@ describe('What-if scenario overrides', () => {
     expect(scoreExperimentResult(rankedLt[0]!.result.summary, 'minLeadTime')).toBeGreaterThanOrEqual(
       scoreExperimentResult(rankedLt[2]!.result.summary, 'minLeadTime'),
     );
+
+    const grid = buildGridSweepCandidates(
+      {
+        targetKind: 'resourceCapacity',
+        targetId: 'operator-pool',
+        values: [1, 2],
+        replications: 1,
+        runDuration: 600,
+        warmupDuration: 0,
+      },
+      {
+        targetKind: 'processTimeScale',
+        targetId: 'cnc-mill-1',
+        values: [0.8, 1.0],
+        replications: 1,
+        runDuration: 600,
+        warmupDuration: 0,
+      },
+    );
+    expect(grid).toHaveLength(4);
+    expect(grid[0]!.overrides).toHaveLength(2);
+    expect(
+      scoreExperimentResult(
+        {
+          ...rankedTp[0]!.result.summary,
+          netProfit: { mean: 1200, stdDev: 0, ci95Low: 1200, ci95High: 1200 },
+          costPerUnit: { mean: 4.5, stdDev: 0, ci95Low: 4.5, ci95High: 4.5 },
+        },
+        'maxProfit',
+      ),
+    ).toBe(1200);
+    expect(
+      scoreExperimentResult(
+        {
+          ...rankedTp[0]!.result.summary,
+          costPerUnit: { mean: 4.5, stdDev: 0, ci95Low: 4.5, ci95High: 4.5 },
+        },
+        'minCostPerUnit',
+      ),
+    ).toBe(-4.5);
   });
 });

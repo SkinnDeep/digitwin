@@ -11,8 +11,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import type { KpiSnapshot } from '@digitwin/des-core';
 import { useStudioStore } from '../state/studioStore.js';
-import { buildLeadTimeHistogram, downloadCsvFile, exportKpiToCsv } from './exporters.js';
+import { diagnoseBottlenecks } from './bottleneckAdvisor.js';
+import {
+  buildLeadTimeHistogram,
+  downloadCsvFile,
+  downloadHtmlFile,
+  exportExecutiveReportHtml,
+  exportKpiToCsv,
+} from './exporters.js';
 
 const STATE_COLORS = {
   processing: '#2f6f4e',
@@ -26,8 +34,9 @@ const STATE_COLORS = {
 export const DashboardPanel: React.FC = () => {
   const kpiSnapshot = useStudioStore((state) => state.kpiSnapshot);
   const kpiHistory = useStudioStore((state) => state.kpiHistory);
-  const modelName = useStudioStore((state) => state.document.metadata.name);
-  const nodes = useStudioStore((state) => state.document.nodes);
+  const documentModel = useStudioStore((state) => state.document);
+  const modelName = documentModel.metadata.name;
+  const nodes = documentModel.nodes;
   const setSelectedNode = useStudioStore((state) => state.setSelectedNode);
 
   const nodeNames = useMemo(() => new Map(nodes.map((n) => [n.id, n.name])), [nodes]);
@@ -68,7 +77,17 @@ export const DashboardPanel: React.FC = () => {
     [kpiSnapshot],
   );
 
-  const emptySnapshot = {
+  const skuRows = useMemo(
+    () => (kpiSnapshot?.skuStats ? Object.values(kpiSnapshot.skuStats) : []),
+    [kpiSnapshot],
+  );
+
+  const advisorFindings = useMemo(
+    () => (kpiSnapshot ? diagnoseBottlenecks(documentModel, kpiSnapshot) : []),
+    [documentModel, kpiSnapshot],
+  );
+
+  const emptySnapshot: KpiSnapshot = {
     simTime: 0,
     totalThroughput: 0,
     totalWip: 0,
@@ -79,18 +98,29 @@ export const DashboardPanel: React.FC = () => {
   };
   const activeSnapshot = kpiSnapshot ?? emptySnapshot;
 
+  const slug = modelName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'digitwin';
+
   const handleExport = () => {
-    const slug = modelName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'digitwin';
     downloadCsvFile(`${slug}-kpis.csv`, exportKpiToCsv(activeSnapshot));
+  };
+
+  const handleExportReport = () => {
+    const html = exportExecutiveReportHtml(documentModel, activeSnapshot, advisorFindings);
+    downloadHtmlFile(`${slug}-report.html`, html);
   };
 
   return (
     <section aria-label="Live KPI Dashboard" className="dt-panel dt-dashboard">
       <div className="dt-panel-header">
         <h2 className="dt-panel-title">Live KPIs</h2>
-        <button type="button" className="dt-btn" onClick={handleExport}>
-          Export CSV
-        </button>
+        <div className="dt-edge-row">
+          <button type="button" className="dt-btn" onClick={handleExport}>
+            Export CSV
+          </button>
+          <button type="button" className="dt-btn" onClick={handleExportReport}>
+            Export Report
+          </button>
+        </div>
       </div>
 
       <div className="dt-kpi-grid">
@@ -181,6 +211,96 @@ export const DashboardPanel: React.FC = () => {
             </div>
           </div>
 
+          {activeSnapshot.financials && (
+            <div className="dt-chart-block" aria-label="Financials & Sustainability">
+              <h3 className="dt-chart-title">Financials &amp; Sustainability</h3>
+              <div className="dt-kpi-grid">
+                <div className="dt-kpi-card">
+                  <span className="dt-kpi-label">Revenue</span>
+                  <strong className="dt-kpi-value">${activeSnapshot.financials.totalRevenue.toFixed(0)}</strong>
+                </div>
+                <div className="dt-kpi-card">
+                  <span className="dt-kpi-label">Total Cost</span>
+                  <strong className="dt-kpi-value">${activeSnapshot.financials.totalCost.toFixed(0)}</strong>
+                </div>
+                <div className="dt-kpi-card">
+                  <span className="dt-kpi-label">Net Profit</span>
+                  <strong className="dt-kpi-value" data-testid="kpi-net-profit">
+                    ${activeSnapshot.financials.netProfit.toFixed(0)}
+                  </strong>
+                </div>
+                <div className="dt-kpi-card">
+                  <span className="dt-kpi-label">Cost / Unit</span>
+                  <strong className="dt-kpi-value">${activeSnapshot.financials.costPerUnit.toFixed(2)}</strong>
+                </div>
+                <div className="dt-kpi-card">
+                  <span className="dt-kpi-label">Energy</span>
+                  <strong className="dt-kpi-value">{activeSnapshot.financials.energyKwh.toFixed(1)} kWh</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="dt-chart-block" aria-label="Bottleneck Advisor">
+            <h3 className="dt-chart-title">Bottleneck Advisor ({advisorFindings.length})</h3>
+            {advisorFindings.length === 0 ? (
+              <p className="dt-empty-copy">Balanced flow: no saturated stations or blocked queues detected.</p>
+            ) : (
+              <div className="dt-scenario-list">
+                {advisorFindings.map((finding) => (
+                  <div
+                    key={finding.id}
+                    className={finding.targetType === 'station' ? 'dt-edge-row dt-table-clickable' : 'dt-edge-row'}
+                    onClick={() => {
+                      if (finding.targetType === 'station') setSelectedNode(finding.targetId);
+                    }}
+                  >
+                    <div>
+                      <strong>{finding.title}</strong>
+                      <div style={{ fontSize: 11 }}>{finding.recommendation}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {skuRows.length > 0 && (
+            <div className="dt-chart-block" aria-label="Per-SKU Breakdown">
+              <h3 className="dt-chart-title">Per-SKU Breakdown</h3>
+              <div className="dt-table-wrap">
+                <table className="dt-table">
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Out</th>
+                      <th>Share</th>
+                      <th>Mean LT</th>
+                      <th>Revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {skuRows.map((sku) => {
+                      const share =
+                        activeSnapshot.totalThroughput > 0
+                          ? (sku.count / activeSnapshot.totalThroughput) * 100
+                          : 0;
+                      return (
+                        <tr key={sku.entityType}>
+                          <td>{sku.entityType}</td>
+                          <td>{sku.count}</td>
+                          <td>{share.toFixed(1)}%</td>
+                          <td>{sku.meanLeadTime.toFixed(1)}s</td>
+                          <td>${sku.revenue.toFixed(0)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {resourceRows.length > 0 && (
             <div className="dt-chart-block">
               <h3 className="dt-chart-title">Resource Pools</h3>
@@ -192,6 +312,8 @@ export const DashboardPanel: React.FC = () => {
                       <th>Busy</th>
                       <th>Cap</th>
                       <th>Util %</th>
+                      <th>Deliveries</th>
+                      <th>Dist (m)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -201,6 +323,8 @@ export const DashboardPanel: React.FC = () => {
                         <td>{pool.busy}</td>
                         <td>{pool.capacity}</td>
                         <td>{(pool.utilization * 100).toFixed(1)}%</td>
+                        <td>{pool.deliveries ?? '—'}</td>
+                        <td>{pool.distanceMeters !== undefined ? pool.distanceMeters.toFixed(1) : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
