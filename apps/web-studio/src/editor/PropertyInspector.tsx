@@ -5,6 +5,7 @@ import { useStudioStore } from '../state/studioStore.js';
 import {
   addResourcePool,
   duplicateNode,
+  removeFloorBarrier,
   removeResourcePool,
   updateNode,
   updateResourcePool,
@@ -303,6 +304,103 @@ export const PropertyInspector: React.FC = () => {
             </div>
           )}
         </div>
+
+        <div className="dt-chart-block">
+          <h3 className="dt-chart-title">A* Navigation &amp; Barriers</h3>
+          <div className="dt-exp-form">
+            <label className="dt-library-check">
+              <input
+                type="checkbox"
+                checked={Boolean(document.navigation?.enableAStar)}
+                onChange={(e) =>
+                  editDocument((doc) => ({
+                    ...doc,
+                    navigation: {
+                      ...doc.navigation,
+                      enableAStar: e.target.checked,
+                      gridResolution: doc.navigation?.gridResolution ?? 0.5,
+                    },
+                  }))
+                }
+              />
+              <span>Enable A* Obstacle Routing</span>
+            </label>
+          </div>
+          {(document.navigation?.barriers ?? []).map((barrier) => (
+            <div key={barrier.id} className="dt-edge-row">
+              <span>
+                {barrier.name ?? barrier.id} ({barrier.x}, {barrier.z})
+              </span>
+              <button
+                type="button"
+                className="dt-btn"
+                onClick={() => editDocument((doc) => removeFloorBarrier(doc, barrier.id))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="dt-chart-block">
+          <h3 className="dt-chart-title">Economics</h3>
+          <div className="dt-exp-form">
+            <label className="dt-field">
+              <span>Unit Revenue ($)</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={document.economics?.unitRevenue ?? 0}
+                onChange={(e) => {
+                  const unitRevenue = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(unitRevenue)) {
+                    editDocument((doc) => ({
+                      ...doc,
+                      economics: { ...doc.economics, unitRevenue },
+                    }));
+                  }
+                }}
+              />
+            </label>
+            <label className="dt-field">
+              <span>Holding ($/unit·hr)</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                value={document.economics?.holdingCostPerUnitHr ?? 0}
+                onChange={(e) => {
+                  const holdingCostPerUnitHr = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(holdingCostPerUnitHr)) {
+                    editDocument((doc) => ({
+                      ...doc,
+                      economics: { ...doc.economics, holdingCostPerUnitHr },
+                    }));
+                  }
+                }}
+              />
+            </label>
+            <label className="dt-field">
+              <span>Energy ($/kWh)</span>
+              <input
+                type="number"
+                min={0}
+                step={0.02}
+                value={document.economics?.energyCostPerKwh ?? 0.12}
+                onChange={(e) => {
+                  const energyCostPerKwh = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(energyCostPerKwh)) {
+                    editDocument((doc) => ({
+                      ...doc,
+                      economics: { ...doc.economics, energyCostPerKwh },
+                    }));
+                  }
+                }}
+              />
+            </label>
+          </div>
+        </div>
       </section>
     );
   }
@@ -532,14 +630,41 @@ export const PropertyInspector: React.FC = () => {
               className="dt-select"
               value={selectedNode.discipline}
               onChange={(e) => {
-                const discipline = e.target.value as 'FIFO' | 'LIFO';
+                const discipline = e.target.value as 'FIFO' | 'LIFO' | 'skuPriority';
                 patchNode((n) => (n.kind === 'queue' ? { ...n, discipline } : n));
               }}
             >
               <option value="FIFO">FIFO</option>
               <option value="LIFO">LIFO</option>
+              <option value="skuPriority">SKU Priority</option>
             </select>
           </label>
+          {selectedNode.discipline === 'skuPriority' && (
+            <label className="dt-field">
+              <span>Priority SKUs (comma)</span>
+              <input
+                type="text"
+                defaultValue={selectedNode.prioritySkus?.join(', ') ?? ''}
+                key={`${selectedNode.id}:prio`}
+                placeholder="SKU-EXPRESS, SKU-A"
+                onBlur={(e) => {
+                  const list = e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  patchNode((n) => {
+                    if (n.kind !== 'queue') return n;
+                    if (list.length === 0) {
+                      const copy = { ...n };
+                      delete copy.prioritySkus;
+                      return copy;
+                    }
+                    return { ...n, prioritySkus: list };
+                  });
+                }}
+              />
+            </label>
+          )}
         </div>
       )}
 
@@ -578,6 +703,50 @@ export const PropertyInspector: React.FC = () => {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="dt-field">
+              <span>Parallel Servers</span>
+              <input
+                type="number"
+                min={1}
+                value={selectedNode.servers ?? 1}
+                onChange={(e) => {
+                  const servers = Math.max(1, Math.trunc(Number(e.target.value)));
+                  if (Number.isFinite(servers)) {
+                    patchNode((n) => (n.kind === 'processor' ? { ...n, servers } : n));
+                  }
+                }}
+              />
+            </label>
+            <label className="dt-field">
+              <span>Operating Cost ($/hr)</span>
+              <input
+                type="number"
+                min={0}
+                step={5}
+                value={selectedNode.costPerHour ?? 0}
+                onChange={(e) => {
+                  const costPerHour = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(costPerHour)) {
+                    patchNode((n) => (n.kind === 'processor' ? { ...n, costPerHour } : n));
+                  }
+                }}
+              />
+            </label>
+            <label className="dt-field">
+              <span>Power (kW)</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={selectedNode.powerKw ?? 0}
+                onChange={(e) => {
+                  const powerKw = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(powerKw)) {
+                    patchNode((n) => (n.kind === 'processor' ? { ...n, powerKw } : n));
+                  }
+                }}
+              />
             </label>
             <label className="dt-field">
               <span>Setup Time (s, 0 = off)</span>

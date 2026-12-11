@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { addFlowLogicNode } from '../flow/flowSync.js';
 import { useStudioStore } from '../state/studioStore.js';
 import {
+  addFloorBarrier,
   addResourcePool,
   createDefaultNode,
   type CreatableNodeKind,
@@ -158,6 +159,17 @@ export const ObjectLibraryPanel: React.FC = () => {
             + Forklift Fleet
           </button>
         </div>
+      </div>
+
+      <div className="dt-library-group">
+        <h3 className="dt-chart-title">Navigation</h3>
+        <button
+          type="button"
+          className="dt-btn dt-library-btn"
+          onClick={() => editDocument((doc) => addFloorBarrier(doc))}
+        >
+          + Floor Barrier
+        </button>
       </div>
     </aside>
   );

@@ -5,17 +5,24 @@ import { MODEL_TEMPLATES } from '../src/templates/modelLibrary.js';
 
 describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
   it('validates all templates and produces non-zero throughput over an 8h shift', () => {
-    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(5);
+    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(6);
     for (const template of MODEL_TEMPLATES) {
       const doc = template.create();
       const validation = validateModel(doc);
       expect(validation.ok).toBe(true);
       const engine = new SimEngine(doc);
       engine.runUntil(28_800);
-      expect(engine.getKpiSnapshot().totalThroughput).toBeGreaterThan(0);
+      const kpi = engine.getKpiSnapshot();
+      expect(kpi.totalThroughput).toBeGreaterThan(0);
       if (template.id === 'agv-warehouse') {
         expect(engine.getTransporters().length).toBeGreaterThan(0);
         expect(engine.getEventTrace().length).toBeGreaterThan(0);
+      }
+      if (template.id === 'ecommerce-sortation') {
+        expect(kpi.financials).toBeDefined();
+        expect(kpi.financials!.totalRevenue).toBeGreaterThan(0);
+        expect(kpi.skuStats?.['SKU-EXPRESS']?.count ?? 0).toBeGreaterThan(0);
+        expect(kpi.resources?.['agv-sort-fleet']?.distanceMeters ?? 0).toBeGreaterThan(0);
       }
     }
   });

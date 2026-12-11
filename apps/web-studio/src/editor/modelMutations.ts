@@ -331,3 +331,38 @@ export function removeResourcePool(doc: SimModelDocument, poolId: string): SimMo
   const next: SimModelDocument = { ...doc, resources, nodes, edges };
   return validateModel(next).ok ? next : doc;
 }
+
+export function addFloorBarrier(doc: SimModelDocument): SimModelDocument {
+  const existing = doc.navigation?.barriers ?? [];
+  let idx = existing.length + 1;
+  while (existing.some((b) => b.id === `barrier-${idx}`)) idx++;
+  const barrier = {
+    id: `barrier-${idx}`,
+    name: `Safety Zone ${idx}`,
+    x: 0,
+    z: Number(((idx - 1) * 1.6).toFixed(1)),
+    width: 1.5,
+    depth: 1.8,
+  };
+  const next: SimModelDocument = {
+    ...doc,
+    navigation: {
+      enableAStar: true,
+      gridResolution: doc.navigation?.gridResolution ?? 0.5,
+      barriers: [...existing, barrier],
+    },
+  };
+  return validateModel(next).ok ? next : doc;
+}
+
+export function removeFloorBarrier(doc: SimModelDocument, barrierId: string): SimModelDocument {
+  const barriers = (doc.navigation?.barriers ?? []).filter((b) => b.id !== barrierId);
+  const next: SimModelDocument = {
+    ...doc,
+    navigation: {
+      ...doc.navigation,
+      barriers,
+    },
+  };
+  return validateModel(next).ok ? next : doc;
+}
