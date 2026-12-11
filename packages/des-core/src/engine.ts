@@ -1,13 +1,21 @@
 import { sampleDistribution, type DistributionSpec } from './distributions.js';
 import { EventQueue, SimClock } from './heap.js';
+import {
+  buildModelObstacles,
+  computeAStarPath,
+  polylineLength,
+  samplePolyline,
+} from './pathfinder.js';
 import { ReliabilityController } from './reliability.js';
 import { SeededRng } from './rng.js';
 import type {
   EventTraceEntry,
+  FinancialKpi,
   KpiSnapshot,
   ResourcePoolKpi,
   SimModelDocument,
   SimNode,
+  SkuKpi,
   StationState,
   TransporterPose,
   VehicleKind,
@@ -36,6 +44,7 @@ interface OutletRuntime {
   weight: number;
   entityTypes?: string[];
   transportPoolId?: string;
+  waypoints?: Array<[number, number]>;
 }
 
 interface VehicleRuntime {
@@ -48,6 +57,10 @@ interface VehicleRuntime {
   state: 'idle' | 'toPickup' | 'loading' | 'toDropoff' | 'unloading';
   fromPos: [number, number, number];
   toPos: [number, number, number];
+  path: Array<[number, number]>;
+  pathLength: number;
+  y: number;
+  lastNodeId?: string;
   startTime: number;
   arriveTime: number;
   yaw: number;
@@ -58,6 +71,8 @@ interface TransporterFleet {
   pool: ResourcePool;
   vehicles: VehicleRuntime[];
   freeIds: number[];
+  distanceMeters: number;
+  deliveries: number;
 }
 
 interface StationRuntime {
@@ -79,6 +94,10 @@ interface StationRuntime {
   belt?: { items: Array<{ entity: EntityRuntime; distance: number }>; updated: number; running: boolean; generation: number; entryEye: boolean; exitEye: boolean };
   pockets?: Map<number, EntityRuntime>;
   rackSlots?: Map<number, { entity: EntityRuntime; readyAt: number }>;
+  multiSlots?: Map<number, { entity: EntityRuntime; state: 'setup' | 'processing' }>;
+  multiCompleted?: EntityRuntime[];
+  multiBusySec?: number;
+  multiLastUpdate?: number;
   indexing?: boolean;
   indexReady?: boolean;
 }
@@ -184,11 +203,16 @@ export class SimEngine {
   private readonly activeEntities = new Map<number, EntityRuntime>();
   private readonly transfers = new Set<StationRuntime>();
   private readonly trace: EventTraceEntry[] = [];
+  private readonly pathCache = new Map<string, Array<[number, number]>>();
+  private readonly skuTotals = new Map<string, { count: number; leadTimeSum: number }>();
   private readonly doc: SimModelDocument;
   private readonly defaultSeed: number;
   readonly tagBus?: TagBusHook;
   private stats!: StationStatsTracker;
   private nextEntityId = 1;
+  private currentSystemWip = 0;
+  private wipArea = 0;
+  private lastWipUpdate = 0;
   private operationTime = 0;
   private operationsAtTime = 0;
   private operationLimitError?: Error;
@@ -213,7 +237,12 @@ export class SimEngine {
     this.activeEntities.clear();
     this.transfers.clear();
     this.trace.length = 0;
+    this.pathCache.clear();
+    this.skuTotals.clear();
     this.nextEntityId = 1;
+    this.currentSystemWip = 0;
+    this.wipArea = 0;
+    this.lastWipUpdate = 0;
     this.operationTime = 0;
     this.operationsAtTime = 0;
     this.operationLimitError = undefined;
@@ -240,6 +269,7 @@ export class SimEngine {
         weight: edge.weight ?? 1,
         entityTypes: edge.entityTypes,
         transportPoolId: edge.transportPoolId,
+        waypoints: edge.waypoints,
       });
       // Ordinary stations have one outlet. Branch selection belongs to Decide.
       from.next ??= this.stations.get(edge.to)!;
@@ -268,20 +298,29 @@ export class SimEngine {
             state: 'idle',
             fromPos: [...pos],
             toPos: [...pos],
+            path: [[pos[0], pos[2]]],
+            pathLength: 0,
+            y: pos[1],
             startTime: 0,
             arriveTime: 0,
             yaw: resource.pose?.rotation[1] ?? 0,
           });
           freeIds.push(vehicleId);
         }
-        this.fleets.set(resource.id, { pool, vehicles, freeIds });
+        this.fleets.set(resource.id, { pool, vehicles, freeIds, distanceMeters: 0, deliveries: 0 });
       }
     }
     for (const station of this.stations.values()) {
       if (station.spec.kind === 'source' && station.spec.maxEntities !== 0) {
         this.schedule(station, 'arrival', 0, () => this.arrive(station));
       } else if (station.spec.kind === 'processor') {
-        const { reliability, shifts } = station.spec;
+        const { reliability, shifts, servers } = station.spec;
+        if ((servers ?? 1) > 1) {
+          station.multiSlots = new Map();
+          station.multiCompleted = [];
+          station.multiBusySec = 0;
+          station.multiLastUpdate = 0;
+        }
         station.reliability = new ReliabilityController(reliability, shifts,
           distribution => this.sampleDuration(station, distribution),
           (type, delay, action) => this.schedule(station, type, delay, action, -1),
@@ -339,19 +378,143 @@ export class SimEngine {
     this.clock.advanceTo(targetTime);
   }
 
+  private updateSystemWip(delta: number): void {
+    const dt = this.simTime - this.lastWipUpdate;
+    if (dt > 0) {
+      this.wipArea += this.currentSystemWip * dt;
+      this.lastWipUpdate = this.simTime;
+    }
+    this.currentSystemWip = Math.max(0, this.currentSystemWip + delta);
+  }
+
+  private flushMultiBusy(station: StationRuntime): void {
+    if (!station.multiSlots || station.multiLastUpdate === undefined) return;
+    const dt = this.simTime - station.multiLastUpdate;
+    if (dt > 0) {
+      station.multiBusySec = (station.multiBusySec ?? 0) + station.multiSlots.size * dt;
+      station.multiLastUpdate = this.simTime;
+    }
+  }
+
   getResourceKpis(): Record<string, ResourcePoolKpi> {
     const out: Record<string, ResourcePoolKpi> = {};
     for (const [id, pool] of this.pools) {
-      out[id] = pool.snapshot(this.simTime);
+      const kpi = pool.snapshot(this.simTime);
+      const fleet = this.fleets.get(id);
+      if (fleet) {
+        kpi.distanceMeters = Number(fleet.distanceMeters.toFixed(2));
+        kpi.deliveries = fleet.deliveries;
+      }
+      out[id] = kpi;
     }
     return out;
   }
 
   getKpiSnapshot(): KpiSnapshot {
     const snapshot = this.stats.snapshot(this.simTime);
-    return this.pools.size > 0
-      ? { ...snapshot, resources: this.getResourceKpis() }
-      : snapshot;
+    const stations = { ...snapshot.stations };
+    for (const station of this.stations.values()) {
+      if (station.spec.kind === 'processor' && (station.spec.servers ?? 1) > 1 && station.multiSlots) {
+        this.flushMultiBusy(station);
+        const existing = stations[station.spec.id];
+        if (existing) {
+          const servers = station.spec.servers ?? 1;
+          const busyTime = station.multiBusySec ?? 0;
+          stations[station.spec.id] = {
+            ...existing,
+            utilization: this.simTime > 0 ? Math.min(1, busyTime / (servers * this.simTime)) : 0,
+          };
+        }
+      }
+    }
+
+    const resources = this.pools.size > 0 ? this.getResourceKpis() : undefined;
+    const economics = this.doc.economics;
+
+    let skuStats: Record<string, SkuKpi> | undefined;
+    let totalRevenue = 0;
+    if (this.skuTotals.size > 0) {
+      skuStats = {};
+      for (const [sku, tot] of this.skuTotals) {
+        const rev = tot.count * (economics?.skuRevenue?.[sku] ?? economics?.unitRevenue ?? 0);
+        totalRevenue += rev;
+        skuStats[sku] = {
+          entityType: sku,
+          count: tot.count,
+          meanLeadTime: tot.count > 0 ? tot.leadTimeSum / tot.count : 0,
+          revenue: Number(rev.toFixed(2)),
+        };
+      }
+    } else if (economics?.unitRevenue) {
+      totalRevenue = snapshot.totalThroughput * economics.unitRevenue;
+    }
+
+    const hasCostOrPower =
+      economics !== undefined ||
+      this.doc.nodes.some((n) => (n.costPerHour ?? 0) > 0 || (n.powerKw ?? 0) > 0) ||
+      this.doc.resources.some((r) => (r.costPerHour ?? 0) > 0 || (r.powerKw ?? 0) > 0);
+
+    let financials: FinancialKpi | undefined;
+    if (hasCostOrPower) {
+      const hours = this.simTime / 3600;
+      let equipmentCost = 0;
+      let energyKwh = 0;
+      for (const node of this.doc.nodes) {
+        const st = this.stations.get(node.id);
+        const kpiSt = stations[node.id];
+        const servers = node.kind === 'processor' ? (node.servers ?? 1) : 1;
+        if ((node.costPerHour ?? 0) > 0) {
+          equipmentCost += node.costPerHour! * hours * servers;
+        }
+        if ((node.powerKw ?? 0) > 0 && kpiSt) {
+          const activeSec =
+            node.kind === 'processor' && servers > 1 && st?.multiBusySec !== undefined
+              ? st.multiBusySec
+              : kpiSt.stateDurations.processing + kpiSt.stateDurations.setup;
+          energyKwh += node.powerKw! * (activeSec / 3600);
+        }
+      }
+
+      let fleetLaborCost = 0;
+      for (const res of this.doc.resources) {
+        const resKpi = resources?.[res.id];
+        if ((res.costPerHour ?? 0) > 0) {
+          fleetLaborCost += res.costPerHour! * res.capacity * hours;
+        }
+        if ((res.powerKw ?? 0) > 0 && resKpi) {
+          energyKwh += res.powerKw! * res.capacity * resKpi.utilization * hours;
+        }
+      }
+
+      const dtWip = this.simTime - this.lastWipUpdate;
+      const wipIntegral = this.wipArea + (dtWip > 0 ? this.currentSystemWip * dtWip : 0);
+      const holdingCost = (economics?.holdingCostPerUnitHr ?? 0) * (wipIntegral / 3600);
+      const energyCost = energyKwh * (economics?.energyCostPerKwh ?? 0.12);
+      const totalCost = equipmentCost + fleetLaborCost + holdingCost + energyCost;
+      const netProfit = totalRevenue - totalCost;
+      const costPerUnit = snapshot.totalThroughput > 0 ? totalCost / snapshot.totalThroughput : 0;
+
+      financials = {
+        currency: economics?.currency ?? 'USD',
+        totalRevenue: Number(totalRevenue.toFixed(2)),
+        equipmentCost: Number(equipmentCost.toFixed(2)),
+        fleetLaborCost: Number(fleetLaborCost.toFixed(2)),
+        holdingCost: Number(holdingCost.toFixed(2)),
+        energyKwh: Number(energyKwh.toFixed(3)),
+        energyCost: Number(energyCost.toFixed(2)),
+        totalCost: Number(totalCost.toFixed(2)),
+        netProfit: Number(netProfit.toFixed(2)),
+        costPerUnit: Number(costPerUnit.toFixed(2)),
+      };
+    }
+
+    return {
+      ...snapshot,
+      stations,
+      ...(resources ? { resources } : {}),
+      ...(skuStats ? { skuStats } : {}),
+      ...(financials ? { financials } : {}),
+    };
   }
 
   getLeadTimeTotals(): { count: number; sum: number } {
@@ -369,28 +532,32 @@ export class SimEngine {
     return this.trace;
   }
 
-  private interpolateVehiclePos(vehicle: VehicleRuntime): [number, number, number] {
-    if (vehicle.state === 'idle' || vehicle.state === 'loading' || vehicle.state === 'unloading' || vehicle.arriveTime <= vehicle.startTime) {
-      return [...vehicle.toPos];
+  private interpolateVehicleState(vehicle: VehicleRuntime): { x: number; y: number; z: number; yaw: number } {
+    if (
+      vehicle.state === 'idle' ||
+      vehicle.state === 'loading' ||
+      vehicle.state === 'unloading' ||
+      vehicle.arriveTime <= vehicle.startTime ||
+      vehicle.pathLength <= 1e-6
+    ) {
+      return { x: vehicle.toPos[0], y: vehicle.toPos[1], z: vehicle.toPos[2], yaw: vehicle.yaw };
     }
     const alpha = Math.min(1, Math.max(0, (this.simTime - vehicle.startTime) / (vehicle.arriveTime - vehicle.startTime)));
-    return [
-      vehicle.fromPos[0] + (vehicle.toPos[0] - vehicle.fromPos[0]) * alpha,
-      vehicle.fromPos[1] + (vehicle.toPos[1] - vehicle.fromPos[1]) * alpha,
-      vehicle.fromPos[2] + (vehicle.toPos[2] - vehicle.fromPos[2]) * alpha,
-    ];
+    const sampled = samplePolyline(vehicle.path, vehicle.pathLength * alpha);
+    return { x: sampled.x, y: vehicle.y, z: sampled.z, yaw: sampled.yaw };
   }
 
   getTransporters(): ReadonlyArray<TransporterPose> {
     const out: TransporterPose[] = [];
     for (const fleet of this.fleets.values()) {
       for (const vehicle of fleet.vehicles) {
+        const pose = this.interpolateVehicleState(vehicle);
         out.push({
           vehicleId: vehicle.vehicleId,
           poolId: vehicle.poolId,
           vehicleKind: vehicle.vehicleKind,
-          position: this.interpolateVehiclePos(vehicle),
-          rotation: [0, vehicle.yaw, 0],
+          position: [pose.x, pose.y, pose.z],
+          rotation: [0, pose.yaw, 0],
           busy: vehicle.state !== 'idle',
           carryingEntityId: vehicle.carrying?.entityId,
         });
@@ -404,13 +571,13 @@ export class SimEngine {
     for (const fleet of this.fleets.values()) {
       for (const vehicle of fleet.vehicles) {
         if (vehicle.carrying) {
-          const [vx, vy, vz] = this.interpolateVehiclePos(vehicle);
+          const pose = this.interpolateVehicleState(vehicle);
           const current = this.activeEntities.get(vehicle.carrying.entityId);
           if (current) {
             this.activeEntities.set(current.entityId, {
               ...current,
-              position: [vx, vy + 0.34, vz],
-              rotation: [0, vehicle.yaw, 0],
+              position: [pose.x, pose.y + 0.34, pose.z],
+              rotation: [0, pose.yaw, 0],
             });
           }
         }
@@ -481,6 +648,7 @@ export class SimEngine {
     }, station);
     station.generated++;
     this.stats.updateWip(spec.id, 1);
+    this.updateSystemWip(1);
     station.active = entity;
     station.blockedOutbound = entity;
     this.recordTrace('arrival', spec.id, `Entity #${entity.entityId} (${entityType})`);
@@ -503,7 +671,16 @@ export class SimEngine {
     switch (station.spec.kind) {
       case 'sink': return true;
       case 'queue': return station.buffer.length + station.reservedIncoming < station.spec.capacity;
-      case 'processor': return !station.active && station.reservedIncoming === 0 && !!station.reliability?.available;
+      case 'processor': {
+        const servers = station.spec.servers ?? 1;
+        if (servers > 1 && station.multiSlots && station.multiCompleted) {
+          return (
+            station.multiSlots.size + station.multiCompleted.length + station.reservedIncoming < servers &&
+            !!station.reliability?.available
+          );
+        }
+        return !station.active && station.reservedIncoming === 0 && !!station.reliability?.available;
+      }
       case 'conveyor': {
         this.advanceBelt(station);
         const belt = station.belt!;
@@ -525,6 +702,8 @@ export class SimEngine {
     return (
       station.buffer.length
       + (station.active ? 1 : 0)
+      + (station.multiSlots?.size ?? 0)
+      + (station.multiCompleted?.length ?? 0)
       + (station.belt?.items.length ?? 0)
       + (station.pockets?.size ?? 0)
       + (station.rackSlots?.size ?? 0)
@@ -593,11 +772,44 @@ export class SimEngine {
     return [x, y, z];
   }
 
+  private computeRoute(
+    fromPos: readonly [number, number, number],
+    toPos: readonly [number, number, number],
+    excludeIds: Set<string>,
+    explicitWaypoints?: Array<[number, number]>,
+    cacheKey?: string,
+  ): Array<[number, number]> {
+    if (explicitWaypoints?.length) {
+      return [[fromPos[0], fromPos[2]], ...explicitWaypoints, [toPos[0], toPos[2]]];
+    }
+    const nav = this.doc.navigation;
+    const useAStar = Boolean(nav?.enableAStar || (nav?.barriers?.length ?? 0) > 0);
+    if (!useAStar) {
+      return [[fromPos[0], fromPos[2]], [toPos[0], toPos[2]]];
+    }
+    if (cacheKey) {
+      const cached = this.pathCache.get(cacheKey);
+      if (cached) return cached;
+    }
+    const obstacles = buildModelObstacles(this.doc, excludeIds);
+    const path = computeAStarPath(
+      [fromPos[0], fromPos[2]],
+      [toPos[0], toPos[2]],
+      obstacles,
+      nav?.gridResolution ?? 0.5,
+    );
+    if (cacheKey) {
+      this.pathCache.set(cacheKey, path);
+    }
+    return path;
+  }
+
   private dispatchTransport(
     poolId: string,
     entity: EntityRuntime,
     from: StationRuntime,
     to: StationRuntime,
+    waypoints?: Array<[number, number]>,
   ): void {
     const fleet = this.fleets.get(poolId);
     if (!fleet) {
@@ -616,49 +828,78 @@ export class SimEngine {
         const vehicle = fleet.vehicles.find((v) => v.vehicleId === vehicleId) ?? fleet.vehicles[0]!;
         const pickupPos = this.stationAnchor(from);
         const dropoffPos: [number, number, number] = [...to.spec.pose.position];
-        const vPos = this.interpolateVehiclePos(vehicle);
-        const distToPickup = Math.hypot(pickupPos[0] - vPos[0], pickupPos[2] - vPos[2]);
+        const vState = this.interpolateVehicleState(vehicle);
+        const vPos: [number, number, number] = [vState.x, vState.y, vState.z];
+
+        const pickupKey = vehicle.lastNodeId ? `pick:${vehicle.lastNodeId}->${from.spec.id}` : undefined;
+        const pickupExclude = new Set<string>([from.spec.id]);
+        if (vehicle.lastNodeId) pickupExclude.add(vehicle.lastNodeId);
+        const pickupPath = this.computeRoute(vPos, pickupPos, pickupExclude, undefined, pickupKey);
+        const distToPickup = polylineLength(pickupPath);
         const travelPickup = vehicle.speed > 0 ? distToPickup / vehicle.speed : 0;
 
         vehicle.state = 'toPickup';
         vehicle.fromPos = vPos;
         vehicle.toPos = pickupPos;
+        vehicle.path = pickupPath;
+        vehicle.pathLength = distToPickup;
+        vehicle.y = vPos[1];
         vehicle.startTime = this.simTime;
         vehicle.arriveTime = this.simTime + travelPickup;
         if (distToPickup > 1e-4) {
-          vehicle.yaw = Math.atan2(pickupPos[0] - vPos[0], pickupPos[2] - vPos[2]);
+          vehicle.yaw = samplePolyline(pickupPath, 0).yaw;
         }
+        fleet.distanceMeters += distToPickup;
 
         this.schedule(from, 'transport-pickup', travelPickup, () => {
           vehicle.state = 'loading';
           vehicle.fromPos = [...pickupPos];
           vehicle.toPos = [...pickupPos];
+          vehicle.path = [[pickupPos[0], pickupPos[2]]];
+          vehicle.pathLength = 0;
+          vehicle.y = pickupPos[1];
           vehicle.startTime = this.simTime;
           vehicle.arriveTime = this.simTime + vehicle.loadTime;
 
           this.schedule(from, 'transport-loaded', vehicle.loadTime, () => {
-            const distToDrop = Math.hypot(dropoffPos[0] - pickupPos[0], dropoffPos[2] - pickupPos[2]);
+            const dropPath = this.computeRoute(
+              pickupPos,
+              dropoffPos,
+              new Set([from.spec.id, to.spec.id]),
+              waypoints,
+              `drop:${from.spec.id}->${to.spec.id}`,
+            );
+            const distToDrop = polylineLength(dropPath);
             const travelDrop = vehicle.speed > 0 ? distToDrop / vehicle.speed : 0;
             vehicle.state = 'toDropoff';
             vehicle.carrying = entity;
             vehicle.fromPos = [...pickupPos];
             vehicle.toPos = dropoffPos;
+            vehicle.path = dropPath;
+            vehicle.pathLength = distToDrop;
+            vehicle.y = pickupPos[1];
             vehicle.startTime = this.simTime;
             vehicle.arriveTime = this.simTime + travelDrop;
             if (distToDrop > 1e-4) {
-              vehicle.yaw = Math.atan2(dropoffPos[0] - pickupPos[0], dropoffPos[2] - pickupPos[2]);
+              vehicle.yaw = samplePolyline(dropPath, 0).yaw;
             }
+            fleet.distanceMeters += distToDrop;
 
             this.schedule(to, 'transport-dropoff', travelDrop, () => {
               vehicle.state = 'unloading';
               vehicle.fromPos = [...dropoffPos];
               vehicle.toPos = [...dropoffPos];
+              vehicle.path = [[dropoffPos[0], dropoffPos[2]]];
+              vehicle.pathLength = 0;
+              vehicle.y = dropoffPos[1];
               vehicle.startTime = this.simTime;
               vehicle.arriveTime = this.simTime + vehicle.unloadTime;
 
               this.schedule(to, 'transport-complete', vehicle.unloadTime, () => {
                 vehicle.carrying = undefined;
                 vehicle.state = 'idle';
+                vehicle.lastNodeId = to.spec.id;
+                fleet.deliveries++;
                 to.reservedIncoming = Math.max(0, to.reservedIncoming - 1);
                 this.recordTrace('transport-complete', to.spec.id, `${poolId} delivered #${entity.entityId}`);
                 this.accept(to, entity);
@@ -710,15 +951,40 @@ export class SimEngine {
     return updated;
   }
 
+  private selectQueueIndex(station: StationRuntime): number {
+    if (station.buffer.length === 0) return -1;
+    const spec = station.spec;
+    if (spec.kind !== 'queue') return 0;
+    if (spec.discipline === 'LIFO') return station.buffer.length - 1;
+    if (spec.discipline === 'skuPriority' && spec.prioritySkus?.length) {
+      let bestIdx = 0;
+      let bestRank = Infinity;
+      for (let i = 0; i < station.buffer.length; i++) {
+        const rank = spec.prioritySkus.indexOf(station.buffer[i]!.entityType);
+        const effRank = rank >= 0 ? rank : spec.prioritySkus.length;
+        if (effRank < bestRank) {
+          bestRank = effRank;
+          bestIdx = i;
+          if (effRank === 0) break;
+        }
+      }
+      return bestIdx;
+    }
+    return 0;
+  }
+
   private transfer(station: StationRuntime): void {
     const { spec } = station;
-    const last = spec.kind === 'queue' && spec.discipline === 'LIFO';
+    const isMultiProc = spec.kind === 'processor' && (spec.servers ?? 1) > 1;
+    const queueIdx = spec.kind === 'queue' ? this.selectQueueIndex(station) : -1;
     const readyRack = spec.kind === 'rack' ? this.earliestReadyRackSlot(station) : undefined;
     const entity = spec.kind === 'queue'
-      ? station.buffer[last ? station.buffer.length - 1 : 0]
+      ? (queueIdx >= 0 ? station.buffer[queueIdx] : undefined)
       : spec.kind === 'rack'
         ? readyRack?.entity
-        : station.blockedOutbound;
+        : isMultiProc
+          ? station.multiCompleted?.[0]
+          : station.blockedOutbound;
     if (!entity) return;
     if (station.belt && !station.belt.running) return;
 
@@ -741,11 +1007,12 @@ export class SimEngine {
     }
     for (const candidate of station.outlets) candidate.target.waitingUpstream.delete(station);
     if (spec.kind === 'queue') {
-      if (last) station.buffer.pop();
-      else station.buffer.shift();
+      station.buffer.splice(queueIdx, 1);
       this.positionQueueItems(station);
     } else if (spec.kind === 'rack' && readyRack) {
       station.rackSlots!.delete(readyRack.slot);
+    } else if (isMultiProc) {
+      station.multiCompleted!.shift();
     } else {
       if (station.belt) {
         this.advanceBelt(station);
@@ -759,7 +1026,7 @@ export class SimEngine {
 
     if (outlet.transportPoolId && this.fleets.has(outlet.transportPoolId)) {
       target.reservedIncoming++;
-      this.dispatchTransport(outlet.transportPoolId, entity, station, target);
+      this.dispatchTransport(outlet.transportPoolId, entity, station, target, outlet.waypoints);
     } else {
       this.accept(target, entity);
     }
@@ -781,6 +1048,11 @@ export class SimEngine {
       } else {
         this.setState(station, station.rackSlots!.size > 0 ? 'idle' : 'starved');
       }
+    } else if (isMultiProc) {
+      this.syncMultiProcessorState(station);
+      if (station.multiCompleted!.length > 0) {
+        this.transfers.add(station);
+      }
     } else if (station.belt) {
       this.planBelt(station);
     } else if (station.pockets) {
@@ -797,8 +1069,14 @@ export class SimEngine {
   private accept(station: StationRuntime, entity: EntityRuntime): void {
     const { spec } = station;
     if (spec.kind === 'sink') {
+      const leadTime = this.simTime - entity.createdAt;
       this.activeEntities.delete(entity.entityId);
-      this.stats.recordDeparture(spec.id, this.simTime - entity.createdAt);
+      this.stats.recordDeparture(spec.id, leadTime);
+      this.updateSystemWip(-1);
+      const sku = this.skuTotals.get(entity.entityType) ?? { count: 0, leadTimeSum: 0 };
+      sku.count += 1;
+      sku.leadTimeSum += leadTime;
+      this.skuTotals.set(entity.entityType, sku);
       this.recordTrace('sink', spec.id, `Completed #${entity.entityId} (${entity.entityType})`);
       return;
     }
@@ -827,15 +1105,20 @@ export class SimEngine {
         });
       }
     } else if (spec.kind === 'processor') {
-      station.active = moved;
-      const requirement = spec.requiredResource;
-      if (requirement) {
-        this.setState(station, 'idle');
-        this.pools.get(requirement.poolId)!.acquire({
-          owner: moved.entityId, quantity: requirement.quantity, priority: 0, start: () => this.startProcessor(station),
-        });
+      const servers = spec.servers ?? 1;
+      if (servers > 1 && station.multiSlots && station.multiCompleted) {
+        this.acceptMultiServerProcessor(station, moved, servers);
       } else {
-        this.startProcessor(station);
+        station.active = moved;
+        const requirement = spec.requiredResource;
+        if (requirement) {
+          this.setState(station, 'idle');
+          this.pools.get(requirement.poolId)!.acquire({
+            owner: moved.entityId, quantity: requirement.quantity, priority: 0, start: () => this.startProcessor(station),
+          });
+        } else {
+          this.startProcessor(station);
+        }
       }
     } else if (station.belt) {
       this.advanceBelt(station);
@@ -886,8 +1169,90 @@ export class SimEngine {
     this.updateProcessor(station);
   }
 
+  private syncMultiProcessorState(station: StationRuntime): void {
+    if (station.spec.kind !== 'processor') return;
+    if (station.reliability && !station.reliability.available) {
+      this.setState(station, 'down');
+      return;
+    }
+    if ((station.multiSlots?.size ?? 0) > 0) {
+      this.setState(station, 'processing');
+      return;
+    }
+    if ((station.multiCompleted?.length ?? 0) > 0) {
+      this.setState(station, 'blocked');
+      return;
+    }
+    this.setState(station, 'starved');
+    this.wakeUpstream(station);
+  }
+
+  private acceptMultiServerProcessor(station: StationRuntime, moved: EntityRuntime, servers: number): void {
+    const spec = station.spec;
+    if (spec.kind !== 'processor' || !station.multiSlots || !station.multiCompleted) return;
+    let slotIdx = 0;
+    while (slotIdx < servers && station.multiSlots.has(slotIdx)) slotIdx++;
+
+    const [x, y, z] = spec.pose.position;
+    const ry = spec.pose.rotation[1];
+    const lz = (slotIdx - (servers - 1) / 2) * 0.34;
+    const positioned: EntityRuntime = {
+      ...moved,
+      position: [x + lz * Math.sin(ry), y, z + lz * Math.cos(ry)],
+    };
+    this.activeEntities.set(positioned.entityId, positioned);
+    this.flushMultiBusy(station);
+    station.multiSlots.set(slotIdx, { entity: positioned, state: 'processing' });
+    this.syncMultiProcessorState(station);
+
+    const runProcess = () => {
+      const setupDelay =
+        spec.setupTime &&
+        (!spec.changeoverOnly ||
+          (station.lastEntityType !== undefined && station.lastEntityType !== positioned.entityType))
+          ? this.sampleDuration(station, spec.setupTime)
+          : 0;
+      station.lastEntityType = positioned.entityType;
+      const procDelay = this.sampleDuration(station, spec.processTime);
+      if (setupDelay > 0) {
+        this.recordTrace('setup', spec.id, `Server ${slotIdx + 1} changeover to ${positioned.entityType}`);
+      }
+      this.schedule(station, 'process-complete', setupDelay + procDelay, () => {
+        this.flushMultiBusy(station);
+        station.multiSlots!.delete(slotIdx);
+        station.multiCompleted!.push(positioned);
+        const requirement = spec.requiredResource;
+        if (requirement) this.pools.get(requirement.poolId)!.release(positioned.entityId, requirement.quantity);
+        this.recordTrace('process-complete', spec.id, `Server ${slotIdx + 1} finished #${positioned.entityId}`);
+        this.syncMultiProcessorState(station);
+        this.transfers.add(station);
+        this.wakeUpstream(station);
+      });
+    };
+
+    const requirement = spec.requiredResource;
+    if (requirement) {
+      this.pools.get(requirement.poolId)!.acquire({
+        owner: positioned.entityId,
+        quantity: requirement.quantity,
+        priority: 0,
+        start: runProcess,
+      });
+    } else {
+      runProcess();
+    }
+  }
+
   private updateProcessor(station: StationRuntime): void {
     if (station.spec.kind !== 'processor') return;
+    if ((station.spec.servers ?? 1) > 1 && station.multiSlots) {
+      this.syncMultiProcessorState(station);
+      if (station.reliability?.available) {
+        this.wakeUpstream(station);
+        if ((station.multiCompleted?.length ?? 0) > 0) this.transfers.add(station);
+      }
+      return;
+    }
     const controller = station.reliability!;
     const work = station.work;
     const keepWorking = controller.onShift && controller.failed &&
@@ -952,6 +1317,7 @@ export class SimEngine {
           for (const pool of this.pools.values()) pool.mergeOwnership(item.entityId, first.entityId);
         }
         this.stats.updateWip(spec.id, -consumed.length);
+        this.updateSystemWip(-consumed.length);
         this.output(station, first);
       } else {
         if (operation === 'Split') {
@@ -960,6 +1326,7 @@ export class SimEngine {
             station.buffer.push(this.atStation({...entity, entityId: this.nextEntityId++}, station));
           }
           this.stats.updateWip(spec.id, count - 1);
+          this.updateSystemWip(count - 1);
         }
         this.output(station, entity);
       }

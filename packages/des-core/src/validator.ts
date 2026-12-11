@@ -23,6 +23,7 @@ const shape = (fields: Fields): Check => (value) =>
   isObject(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
 
 const xyz: Check = (value) => Array.isArray(value) && value.length === 3 && value.every(finite);
+const xy: Check = (value) => Array.isArray(value) && value.length === 2 && value.every(finite);
 const pose = shape({ position: xyz, rotation: xyz, scale: optional(xyz) });
 const assetRef = shape({
   kind: oneOf('procedural', 'glb', 'step'),
@@ -49,11 +50,16 @@ const nodeFields = new Map<string, Fields>([
     entityType: optional(string),
     skuMix: optional(listOf(shape({ entityType: identifier, weight: positive }))),
   }],
-  ['queue', { capacity: count, discipline: oneOf('FIFO', 'LIFO') }],
+  ['queue', {
+    capacity: count,
+    discipline: oneOf('FIFO', 'LIFO', 'skuPriority'),
+    prioritySkus: optional(listOf(identifier)),
+  }],
   ['processor', {
     processTime: distribution,
     setupTime: optional(distribution),
     changeoverOnly: optional(boolean),
+    servers: optional(positiveCount),
     requiredResource: optional(shape({ poolId: identifier, quantity: positiveCount })),
     reliability: optional(shape({
       mtbf: distribution, mttr: distribution, preemptActive: optional(boolean),
@@ -80,6 +86,7 @@ const edgeFields = {
   weight: optional(nonnegative),
   entityTypes: optional(listOf(identifier)),
   transportPoolId: optional(identifier),
+  waypoints: optional(listOf(xy)),
 };
 const plcFields = {
   direction: oneOf('input', 'output'),
@@ -182,6 +189,8 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
       pose,
       flowPosition: optional(shape({ x: finite, y: finite })),
       routing: optional(oneOf('firstAvailable', 'roundRobin', 'shortestQueue')),
+      costPerHour: optional(nonnegative),
+      powerKw: optional(nonnegative),
       assetRef: optional(assetRef),
     });
     const fields = string(value.kind) ? nodeFields.get(value.kind) : undefined;
@@ -213,6 +222,8 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
       speed: optional(positive),
       loadTime: optional(nonnegative),
       unloadTime: optional(nonnegative),
+      costPerHour: optional(nonnegative),
+      powerKw: optional(nonnegative),
     });
     if (identifier(value.id)) poolIds.add(value.id);
   }
@@ -250,6 +261,39 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
     checkFields(value, path, experimentFields);
     if (finite(value.warmupDuration) && finite(value.runDuration) && value.warmupDuration >= value.runDuration) {
       errors.push(`${path}.warmupDuration must be less than runDuration`);
+    }
+  }
+
+  if (model.navigation !== undefined) {
+    if (!isObject(model.navigation)) {
+      errors.push('Expected navigation object');
+    } else {
+      checkFields(model.navigation, 'navigation', {
+        enableAStar: optional(boolean),
+        gridResolution: optional(positive),
+        barriers: optional(listOf(shape({
+          id: identifier,
+          name: optional(string),
+          x: finite,
+          z: finite,
+          width: positive,
+          depth: positive,
+        }))),
+      });
+    }
+  }
+
+  if (model.economics !== undefined) {
+    if (!isObject(model.economics)) {
+      errors.push('Expected economics object');
+    } else {
+      checkFields(model.economics, 'economics', {
+        currency: optional(identifier),
+        unitRevenue: optional(nonnegative),
+        holdingCostPerUnitHr: optional(nonnegative),
+        energyCostPerKwh: optional(nonnegative),
+        skuRevenue: optional((value) => isObject(value) && Object.values(value).every(nonnegative)),
+      });
     }
   }
 

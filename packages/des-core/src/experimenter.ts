@@ -17,11 +17,15 @@ export interface ExperimentResult {
     throughput: number;
     oee: number;
     meanLeadTime: number;
+    netProfit?: number;
+    costPerUnit?: number;
   }>;
   summary: {
     throughput: MetricSummary;
     oee: MetricSummary;
     meanLeadTime: MetricSummary;
+    netProfit?: MetricSummary;
+    costPerUnit?: MetricSummary;
   };
 }
 
@@ -72,10 +76,24 @@ export function runExperiment(doc: SimModelDocument, config: ExperimentConfig): 
       utilizationSum += processingTime / measuredDuration;
     }
     const oee = doc.nodes.length > 0 ? utilizationSum / doc.nodes.length : 0;
-    results.push({ index, seed, throughput, oee, meanLeadTime });
+    const netProfit = final.financials && baseline.financials
+      ? final.financials.netProfit - baseline.financials.netProfit
+      : final.financials?.netProfit;
+    const costPerUnit = final.financials?.costPerUnit;
+    results.push({
+      index,
+      seed,
+      throughput,
+      oee,
+      meanLeadTime,
+      ...(netProfit !== undefined ? { netProfit } : {}),
+      ...(costPerUnit !== undefined ? { costPerUnit } : {}),
+    });
   }
 
   const criticalValue = replications > 1 ? tQuantile(0.975, replications - 1) : 0;
+  const hasNetProfit = results.every((r) => r.netProfit !== undefined);
+  const hasCostPerUnit = results.every((r) => r.costPerUnit !== undefined);
   return {
     configId: config.id,
     replications: results,
@@ -83,6 +101,12 @@ export function runExperiment(doc: SimModelDocument, config: ExperimentConfig): 
       throughput: summarize(results.map(result => result.throughput), criticalValue),
       oee: summarize(results.map(result => result.oee), criticalValue),
       meanLeadTime: summarize(results.map(result => result.meanLeadTime), criticalValue),
+      ...(hasNetProfit
+        ? { netProfit: summarize(results.map((r) => r.netProfit!), criticalValue) }
+        : {}),
+      ...(hasCostPerUnit
+        ? { costPerUnit: summarize(results.map((r) => r.costPerUnit!), criticalValue) }
+        : {}),
     },
   };
 }

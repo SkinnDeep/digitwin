@@ -2,6 +2,7 @@ export * from './distributions.js';
 export * from './engine.js';
 export * from './experimenter.js';
 export * from './heap.js';
+export * from './pathfinder.js';
 export * from './reliability.js';
 export * from './rng.js';
 export * from './schema.js';

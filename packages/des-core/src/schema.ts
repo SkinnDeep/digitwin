@@ -33,7 +33,32 @@ export interface SimNodeBase {
   pose: Pose3D;
   flowPosition?: { x: number; y: number };
   routing?: RoutingPolicy;
+  costPerHour?: number;
+  powerKw?: number;
   assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
+}
+
+export interface FloorBarrier {
+  id: string;
+  name?: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+export interface NavigationConfig {
+  enableAStar?: boolean;
+  gridResolution?: number;
+  barriers?: FloorBarrier[];
+}
+
+export interface EconomicsConfig {
+  currency?: string;
+  unitRevenue?: number;
+  holdingCostPerUnitHr?: number;
+  energyCostPerKwh?: number;
+  skuRevenue?: Record<string, number>;
 }
 
 export type VehicleKind = 'agv' | 'forklift' | 'operator' | 'robot';
@@ -45,12 +70,13 @@ export interface SkuMixEntry {
 
 export type SimNode =
   | (SimNodeBase & { kind: 'source'; interarrival: DistributionSpec; maxEntities?: number; entityType?: string; skuMix?: SkuMixEntry[] })
-  | (SimNodeBase & { kind: 'queue'; capacity: number; discipline: 'FIFO' | 'LIFO' })
+  | (SimNodeBase & { kind: 'queue'; capacity: number; discipline: 'FIFO' | 'LIFO' | 'skuPriority'; prioritySkus?: string[] })
   | (SimNodeBase & {
       kind: 'processor';
       processTime: DistributionSpec;
       setupTime?: DistributionSpec;
       changeoverOnly?: boolean;
+      servers?: number;
       requiredResource?: { poolId: string; quantity: number };
       reliability?: ReliabilitySpec;
       shifts?: ShiftWindow[];
@@ -77,6 +103,7 @@ export interface SimEdge {
   weight?: number;
   entityTypes?: string[];
   transportPoolId?: string;
+  waypoints?: Array<[number, number]>;
 }
 
 export interface ResourcePool {
@@ -89,6 +116,8 @@ export interface ResourcePool {
   speed?: number;
   loadTime?: number;
   unloadTime?: number;
+  costPerHour?: number;
+  powerKw?: number;
 }
 
 export interface TransporterPose {
@@ -141,6 +170,8 @@ export interface SimModelDocument {
   resources: ResourcePool[];
   plcTags: PlcTagBinding[];
   experiments: ExperimentConfig[];
+  navigation?: NavigationConfig;
+  economics?: EconomicsConfig;
 }
 
 export const POSE_STRIDE = 8; // [entityId, x, y, z, rx, ry, rz, stateCode]
@@ -160,6 +191,28 @@ export interface ResourcePoolKpi {
   capacity: number;
   busy: number;
   utilization: number;
+  distanceMeters?: number;
+  deliveries?: number;
+}
+
+export interface SkuKpi {
+  entityType: string;
+  count: number;
+  meanLeadTime: number;
+  revenue: number;
+}
+
+export interface FinancialKpi {
+  currency: string;
+  totalRevenue: number;
+  equipmentCost: number;
+  fleetLaborCost: number;
+  holdingCost: number;
+  energyKwh: number;
+  energyCost: number;
+  totalCost: number;
+  netProfit: number;
+  costPerUnit: number;
 }
 
 export interface KpiSnapshot {
@@ -171,4 +224,6 @@ export interface KpiSnapshot {
   leadTimeSamples: number[];
   stations: Record<string, StationKpi>;
   resources?: Record<string, ResourcePoolKpi>;
+  skuStats?: Record<string, SkuKpi>;
+  financials?: FinancialKpi;
 }
