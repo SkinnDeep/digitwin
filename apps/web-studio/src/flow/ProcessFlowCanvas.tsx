@@ -1,17 +1,30 @@
 import {
-  Controls, ReactFlow, type Edge, type Node, type OnConnect, type OnDelete, type OnEdgesChange,
-  type OnNodesChange, type ReactFlowInstance, type XYPosition,
+  Background, Controls, MiniMap, ReactFlow, type Edge, type Node, type OnConnect, type OnDelete,
+  type OnEdgesChange, type OnNodesChange, type ReactFlowInstance, type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useMemo, useRef, useState, type FC } from 'react';
 import { useStudioStore } from '../state/studioStore.js';
 import {
-  addFlowLogicNode, connectFlowEdge, flowNodeSize, logicLabels,
+  addFlowLogicNode, autoLayoutFlowGraph, connectFlowEdge, flowNodeSize, logicLabels,
   modelToFlowGraph, moveFlowNodes, removeFlowElements, removeFlowNodes,
 } from './flowSync.js';
+import { ProcessFlowNode } from './ProcessFlowNode.js';
 import './processFlow.css';
 
-const palette = ['Batch', 'Split', 'AcquireResource', 'ReleaseResource', 'Decide'] as const;
+const palette = [
+  'Batch',
+  'Split',
+  'AcquireResource',
+  'ReleaseResource',
+  'Decide',
+  'AssignLabels',
+  'Delay',
+  'CustomCode',
+  'PushToList',
+  'PullFromList',
+] as const;
+const NODE_TYPES = { flexsim: ProcessFlowNode };
 const fitOptions = { padding: '24px', maxZoom: 1 } as const;
 
 export const ProcessFlowCanvas: FC = () => {
@@ -127,9 +140,17 @@ function ProcessFlowEditor() {
     <section className="process-flow" aria-label="Process flow editor">
       <header className="process-flow__toolbar">
         <h2>Process flow</h2>
-        <button type="button" disabled={!selectedNodeId && !selectedEdgeId} onClick={removeSelection}>
-          Delete selected
-        </button>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            type="button"
+            onClick={() => editDocument((doc) => autoLayoutFlowGraph(doc), 'layout')}
+          >
+            Auto-Layout
+          </button>
+          <button type="button" disabled={!selectedNodeId && !selectedEdgeId} onClick={removeSelection}>
+            Delete selected
+          </button>
+        </div>
       </header>
       <div className="process-flow__palette" role="group" aria-label="Add logic node">
         {palette.map(logicType => {
@@ -150,6 +171,7 @@ function ProcessFlowEditor() {
         <ReactFlow
           nodes={nodes}
           edges={edges}
+          nodeTypes={NODE_TYPES}
           onInit={flow => { flowRef.current = flow; }}
           onNodesChange={handleNodesChange}
           onEdgesChange={handleEdgesChange}
@@ -166,6 +188,8 @@ function ProcessFlowEditor() {
           maxZoom={2}
           className="process-flow__graph"
         >
+          <Background gap={20} color="#cbd5e1" />
+          <MiniMap zoomable pannable />
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
         </ReactFlow>
         {nodes.length === 0 && <p className="process-flow__empty">Add a logic node to start a process flow.</p>}

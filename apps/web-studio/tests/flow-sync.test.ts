@@ -1,6 +1,13 @@
 import { validateModel, type SimNode } from '@digitwin/des-core';
 import { describe, expect, it } from 'vitest';
-import { addFlowLogicNode, connectFlowEdge, modelToFlowGraph, moveFlowNodes, removeFlowNodes } from '../src/flow/flowSync.js';
+import {
+  addFlowLogicNode,
+  autoLayoutFlowGraph,
+  connectFlowEdge,
+  modelToFlowGraph,
+  moveFlowNodes,
+  removeFlowNodes,
+} from '../src/flow/flowSync.js';
 import { useStudioStore } from '../src/state/studioStore.js';
 import { createManufacturingWorkcellModel } from '../src/templates/manufacturingWorkcell.js';
 
@@ -91,5 +98,36 @@ describe('flowSync bidirectional model mapping', () => {
     } finally {
       store.loadDocument(doc);
     }
+  });
+
+  it('maps new Process Flow activities, edge labels, and autoLayoutFlowGraph without altering 3D pose', () => {
+    const doc = createManufacturingWorkcellModel();
+    const withLabels = addFlowLogicNode(doc, 'AssignLabels', { x: 0, y: 0 });
+    const withDelay = addFlowLogicNode(withLabels, 'Delay', { x: 120, y: 0 });
+    const withCode = addFlowLogicNode(withDelay, 'CustomCode', { x: 240, y: 0 });
+    const withDecide = addFlowLogicNode(withCode, 'Decide', { x: 360, y: 0 });
+    const decideId = withDecide.nodes.at(-1)!.id;
+    const edited = {
+      ...withDecide,
+      nodes: withDecide.nodes.map((n) =>
+        n.id === decideId
+          ? { ...n, decideMode: 'condition' as const, conditionExpr: 'item.priority == 1' }
+          : n,
+      ),
+    };
+    const linked = connectFlowEdge(
+      connectFlowEdge(edited, decideId, 'sink-1'),
+      decideId,
+      'proc-inspect',
+    );
+    const graph = modelToFlowGraph(linked);
+    const decideEdges = graph.edges.filter((e) => e.source === decideId);
+    expect(decideEdges.map((e) => e.label)).toEqual(['True', 'False']);
+
+    const laidOut = autoLayoutFlowGraph(linked);
+    expect(laidOut.nodes[0]?.pose).toEqual(linked.nodes[0]?.pose);
+    expect(new Set(laidOut.nodes.map((n) => `${n.flowPosition?.x},${n.flowPosition?.y}`)).size).toBe(
+      laidOut.nodes.length,
+    );
   });
 });

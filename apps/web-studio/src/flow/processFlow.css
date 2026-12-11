@@ -93,21 +93,97 @@
 .process-flow .flow-node {
   display: grid;
   align-content: center;
-  padding: 0.4rem 0.65rem;
+  padding: 0;
   background: #f9fbfc;
   border: 1px solid #718891;
   border-left-width: 4px;
   border-radius: 4px;
   color: #203238;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.flow-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.flow-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.flow-card__badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #3f5a64;
+}
+
+.flow-card__fx {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #d97706;
+  color: #ffffff;
+}
+
+.flow-card__title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.flow-card__sub {
+  font-size: 10px;
+  font-weight: 500;
+  color: #4f646d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flow-card__kpi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #29414a;
+}
+
+.flow-card__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.process-flow .flow-edge--transport .react-flow__edge-path {
+  stroke: #d97706;
+  stroke-dasharray: 6 3;
 }
 
 .process-flow .flow-node--source,
 .process-flow .flow-node--sink {
   background: #dce8ec;
   border-left-color: #416779;
+}
+
+.process-flow .flow-node--rack {
+  background: #f5efe6;
+  border-left-color: #b45309;
 }
 
 .process-flow .flow-node--logic {
