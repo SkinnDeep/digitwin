@@ -12,7 +12,9 @@ import type {
   EventTraceEntry,
   FinancialKpi,
   KpiSnapshot,
+  LabelValue,
   ResourcePoolKpi,
+  ScriptLogEntry,
   SimModelDocument,
   SimNode,
   SkuKpi,
@@ -20,6 +22,7 @@ import type {
   TransporterPose,
   VehicleKind,
 } from './schema.js';
+import { executeFlexScript, type FlexScriptResult } from './scriptEngine.js';
 import { StationStatsTracker } from './stats.js';
 import { validateModel } from './validator.js';
 
@@ -36,6 +39,7 @@ export interface EntityRuntime {
   readonly position: readonly [number, number, number];
   readonly rotation: readonly [number, number, number];
   readonly stateCode: number;
+  readonly labels: Record<string, LabelValue>;
 }
 
 interface OutletRuntime {
@@ -45,6 +49,7 @@ interface OutletRuntime {
   entityTypes?: string[];
   transportPoolId?: string;
   waypoints?: Array<[number, number]>;
+  matchValue?: LabelValue;
 }
 
 interface VehicleRuntime {
@@ -98,6 +103,7 @@ interface StationRuntime {
   multiCompleted?: EntityRuntime[];
   multiBusySec?: number;
   multiLastUpdate?: number;
+  delayCount?: number;
   indexing?: boolean;
   indexReady?: boolean;
 }
@@ -188,6 +194,7 @@ class ResourcePool {
 
 const MAX_OPERATIONS_PER_TIMESTAMP = 100_000;
 const MAX_TRACE_ENTRIES = 150;
+const MAX_SCRIPT_LOGS = 100;
 
 const stateCodes: Record<StationState, number> = {
   idle: 0, processing: 1, blocked: 2, starved: 3, down: 4, setup: 5,
@@ -205,6 +212,11 @@ export class SimEngine {
   private readonly trace: EventTraceEntry[] = [];
   private readonly pathCache = new Map<string, Array<[number, number]>>();
   private readonly skuTotals = new Map<string, { count: number; leadTimeSum: number }>();
+  private readonly sharedLists = new Map<string, { items: EntityRuntime[]; pullers: Set<StationRuntime> }>();
+  private readonly scriptLogs: ScriptLogEntry[] = [];
+  private readonly dynamicRouteOverrides = new Map<number, { nodeId?: string; portIndex?: number }>();
+  private parameters: Record<string, LabelValue> = {};
+  private fallbackRng!: SeededRng;
   private readonly doc: SimModelDocument;
   private readonly defaultSeed: number;
   readonly tagBus?: TagBusHook;
@@ -239,6 +251,10 @@ export class SimEngine {
     this.trace.length = 0;
     this.pathCache.clear();
     this.skuTotals.clear();
+    this.sharedLists.clear();
+    this.scriptLogs.length = 0;
+    this.dynamicRouteOverrides.clear();
+    this.parameters = { ...(this.doc.parameters ?? {}) };
     this.nextEntityId = 1;
     this.currentSystemWip = 0;
     this.wipArea = 0;
@@ -249,6 +265,7 @@ export class SimEngine {
     this.stats = new StationStatsTracker(this.doc.nodes.map((node) => node.id));
 
     const rng = new SeededRng(seed);
+    this.fallbackRng = rng.fork(999_999);
     let nextStream = 0;
     for (const spec of this.doc.nodes) {
       // Deterministic queues and sinks do not consume stream IDs.
@@ -263,13 +280,17 @@ export class SimEngine {
     for (const edge of this.doc.edges) {
       const from = this.stations.get(edge.from)!;
       if (edge.kind !== 'material' && from.spec.kind !== 'logic') continue;
+      const matchBranch = from.spec.kind === 'logic'
+        ? from.spec.branches?.find((b) => b.edgeId === edge.id)
+        : undefined;
       from.outlets.push({
         id: edge.id,
         target: this.stations.get(edge.to)!,
-        weight: edge.weight ?? 1,
+        weight: matchBranch?.weight ?? edge.weight ?? 1,
         entityTypes: edge.entityTypes,
         transportPoolId: edge.transportPoolId,
         waypoints: edge.waypoints,
+        matchValue: matchBranch?.matchValue,
       });
       // Ordinary stations have one outlet. Branch selection belongs to Decide.
       from.next ??= this.stations.get(edge.to)!;
@@ -336,6 +357,19 @@ export class SimEngine {
         this.setIndexReady(station, true);
       } else if (station.spec.kind === 'rack') {
         station.rackSlots = new Map();
+      } else if (station.spec.kind === 'logic') {
+        if (station.spec.logicType === 'Delay') {
+          station.multiCompleted = [];
+          station.delayCount = 0;
+        } else if (station.spec.logicType === 'PushToList' || station.spec.logicType === 'PullFromList') {
+          const listName = station.spec.listName ?? 'DefaultList';
+          const list = this.sharedLists.get(listName) ?? { items: [], pullers: new Set() };
+          this.sharedLists.set(listName, list);
+          if (station.spec.logicType === 'PullFromList') {
+            station.multiCompleted = [];
+            list.pullers.add(station);
+          }
+        }
       }
     }
   }
@@ -508,13 +542,109 @@ export class SimEngine {
       };
     }
 
+    const listsObj =
+      this.sharedLists.size > 0
+        ? Object.fromEntries([...this.sharedLists.entries()].map(([k, v]) => [k, v.items.length]))
+        : undefined;
+
     return {
       ...snapshot,
       stations,
       ...(resources ? { resources } : {}),
       ...(skuStats ? { skuStats } : {}),
       ...(financials ? { financials } : {}),
+      ...(Object.keys(this.parameters).length > 0 ? { parameters: { ...this.parameters } } : {}),
+      ...(listsObj ? { lists: listsObj } : {}),
+      ...(this.scriptLogs.length > 0 ? { scriptLogs: [...this.scriptLogs] } : {}),
     };
+  }
+
+  getScriptLogs(): ReadonlyArray<ScriptLogEntry> {
+    return this.scriptLogs;
+  }
+
+  private runScript(
+    station: StationRuntime,
+    source: string | undefined,
+    entity?: EntityRuntime,
+  ): { result?: FlexScriptResult; entity?: EntityRuntime } {
+    if (!source) return { entity };
+    const item = {
+      id: entity?.entityId ?? 0,
+      type: entity?.entityType ?? 'default',
+      age: entity ? this.simTime - entity.createdAt : 0,
+      labels: entity?.labels ?? {},
+    };
+    const kpiSt = this.stats.snapshot(this.simTime).stations[station.spec.id];
+    const result = executeFlexScript(source, {
+      item,
+      sim: {
+        time: this.simTime,
+        wip: this.currentSystemWip,
+        throughput: this.stats.getLeadTimeTotals().count,
+      },
+      station: {
+        id: station.spec.id,
+        name: station.spec.name,
+        wip: this.wipOf(station),
+        state: station.state,
+        throughput: kpiSt?.throughputCount ?? 0,
+      },
+      parameters: this.parameters,
+      tables: this.doc.tables ?? [],
+      rng: station.rng ?? this.fallbackRng,
+      onLog: (message) => {
+        if (this.scriptLogs.length >= MAX_SCRIPT_LOGS) this.scriptLogs.shift();
+        this.scriptLogs.push({ time: this.simTime, nodeId: station.spec.id, message });
+        this.recordTrace('script-log', station.spec.id, message);
+      },
+    });
+
+    let nextEntity = entity;
+    if (nextEntity && item.type !== nextEntity.entityType) {
+      nextEntity = { ...nextEntity, entityType: item.type };
+      this.activeEntities.set(nextEntity.entityId, nextEntity);
+    }
+    if (nextEntity && (result.routeToNodeId !== undefined || result.sendToPort !== undefined)) {
+      this.dynamicRouteOverrides.set(nextEntity.entityId, {
+        nodeId: result.routeToNodeId,
+        portIndex: result.sendToPort,
+      });
+    }
+    return { result, entity: nextEntity };
+  }
+
+  private tryPullFromList(pullStation: StationRuntime): void {
+    const spec = pullStation.spec;
+    if (spec.kind !== 'logic' || spec.logicType !== 'PullFromList' || !pullStation.multiCompleted) return;
+    if (pullStation.multiCompleted.length > 0) return;
+
+    const listName = spec.listName ?? 'DefaultList';
+    const list = this.sharedLists.get(listName);
+    if (!list || list.items.length === 0) return;
+
+    let matchIdx = -1;
+    if (!spec.pullQuery) {
+      matchIdx = 0;
+    } else {
+      for (let i = 0; i < list.items.length; i++) {
+        const candidate = list.items[i]!;
+        const { result } = this.runScript(pullStation, spec.pullQuery, candidate);
+        if (result?.value) {
+          matchIdx = i;
+          break;
+        }
+      }
+    }
+    if (matchIdx < 0) return;
+
+    const [pulled] = list.items.splice(matchIdx, 1);
+    const moved = this.atStation(pulled!, pullStation);
+    this.stats.updateWip(spec.id, 1);
+    pullStation.multiCompleted.push(moved);
+    this.setState(pullStation, 'processing');
+    this.recordTrace('list-pull', spec.id, `Pulled #${moved.entityId} from ${listName}`);
+    this.transfers.add(pullStation);
   }
 
   getLeadTimeTotals(): { count: number; sum: number } {
@@ -643,20 +773,32 @@ export class SimEngine {
     const { spec } = station;
     if (spec.kind !== 'source') return;
     const entityType = this.sampleSkuType(station);
-    const entity = this.atStation({
-      entityId: this.nextEntityId++, entityType, createdAt: this.simTime,
-    }, station);
+    const id = this.nextEntityId++;
+    let draft: EntityRuntime = {
+      entityId: id,
+      entityType,
+      createdAt: this.simTime,
+      nodeId: spec.id,
+      position: spec.pose.position,
+      rotation: spec.pose.rotation,
+      stateCode: stateCodes[station.state],
+      labels: {},
+    };
+    if (spec.triggers?.onCreation) {
+      draft = this.runScript(station, spec.triggers.onCreation, draft).entity ?? draft;
+    }
+    const entity = this.atStation(draft, station);
     station.generated++;
     this.stats.updateWip(spec.id, 1);
     this.updateSystemWip(1);
     station.active = entity;
     station.blockedOutbound = entity;
-    this.recordTrace('arrival', spec.id, `Entity #${entity.entityId} (${entityType})`);
+    this.recordTrace('arrival', spec.id, `Entity #${entity.entityId} (${entity.entityType})`);
     this.transfers.add(station);
   }
 
   private atStation(
-    entity: Pick<EntityRuntime, 'entityId' | 'entityType' | 'createdAt'>,
+    entity: Pick<EntityRuntime, 'entityId' | 'entityType' | 'createdAt' | 'labels'>,
     station: StationRuntime,
   ): EntityRuntime {
     const moved = {
@@ -693,7 +835,11 @@ export class SimEngine {
         const cap = station.spec.bays * station.spec.levels * station.spec.slotsPerBay;
         return station.rackSlots!.size + station.reservedIncoming < cap;
       }
-      case 'combiner': case 'separator': case 'logic': return !station.active && station.reservedIncoming === 0;
+      case 'logic':
+        if (station.spec.logicType === 'Delay' || station.spec.logicType === 'PushToList') return true;
+        if (station.spec.logicType === 'PullFromList') return false;
+        return !station.active && station.reservedIncoming === 0;
+      case 'combiner': case 'separator': return !station.active && station.reservedIncoming === 0;
       default: return false;
     }
   }
@@ -702,6 +848,7 @@ export class SimEngine {
     return (
       station.buffer.length
       + (station.active ? 1 : 0)
+      + (station.delayCount ?? 0)
       + (station.multiSlots?.size ?? 0)
       + (station.multiCompleted?.length ?? 0)
       + (station.belt?.items.length ?? 0)
@@ -720,6 +867,18 @@ export class SimEngine {
 
   private selectOutlet(station: StationRuntime, entity: EntityRuntime): OutletRuntime | undefined {
     const { spec, outlets, next } = station;
+    const override = this.dynamicRouteOverrides.get(entity.entityId);
+    if (override) {
+      this.dynamicRouteOverrides.delete(entity.entityId);
+      if (override.nodeId) {
+        const direct = outlets.find((o) => o.target.spec.id === override.nodeId && this.outletAccepts(o, entity));
+        if (direct) return direct;
+      }
+      if (override.portIndex !== undefined) {
+        const indexed = outlets[override.portIndex];
+        if (indexed && this.outletAccepts(indexed, entity)) return indexed;
+      }
+    }
     if (spec.kind === 'logic' && spec.logicType === 'Decide') {
       const outlet = outlets.find((o) => o.target === next);
       return outlet && this.outletAccepts(outlet, entity) ? outlet : undefined;
@@ -976,17 +1135,26 @@ export class SimEngine {
   private transfer(station: StationRuntime): void {
     const { spec } = station;
     const isMultiProc = spec.kind === 'processor' && (spec.servers ?? 1) > 1;
+    const isMultiCompletedLogic =
+      spec.kind === 'logic' && (spec.logicType === 'Delay' || spec.logicType === 'PullFromList');
+    if (spec.kind === 'logic' && spec.logicType === 'PullFromList' && station.multiCompleted?.length === 0) {
+      this.tryPullFromList(station);
+    }
     const queueIdx = spec.kind === 'queue' ? this.selectQueueIndex(station) : -1;
     const readyRack = spec.kind === 'rack' ? this.earliestReadyRackSlot(station) : undefined;
-    const entity = spec.kind === 'queue'
+    let entity = spec.kind === 'queue'
       ? (queueIdx >= 0 ? station.buffer[queueIdx] : undefined)
       : spec.kind === 'rack'
         ? readyRack?.entity
-        : isMultiProc
+        : (isMultiProc || isMultiCompletedLogic)
           ? station.multiCompleted?.[0]
           : station.blockedOutbound;
     if (!entity) return;
     if (station.belt && !station.belt.running) return;
+
+    if (spec.triggers?.onExit) {
+      entity = this.runScript(station, spec.triggers.onExit, entity).entity ?? entity;
+    }
 
     const outlet = this.selectOutlet(station, entity);
     if (!outlet) {
@@ -1011,7 +1179,7 @@ export class SimEngine {
       this.positionQueueItems(station);
     } else if (spec.kind === 'rack' && readyRack) {
       station.rackSlots!.delete(readyRack.slot);
-    } else if (isMultiProc) {
+    } else if (isMultiProc || isMultiCompletedLogic) {
       station.multiCompleted!.shift();
     } else {
       if (station.belt) {
@@ -1053,6 +1221,12 @@ export class SimEngine {
       if (station.multiCompleted!.length > 0) {
         this.transfers.add(station);
       }
+    } else if (spec.kind === 'logic' && spec.logicType === 'Delay') {
+      this.setState(station, (station.delayCount ?? 0) > 0 ? 'processing' : station.multiCompleted!.length > 0 ? 'blocked' : 'starved');
+      if (station.multiCompleted!.length > 0) this.transfers.add(station);
+    } else if (spec.kind === 'logic' && spec.logicType === 'PullFromList') {
+      this.setState(station, 'idle');
+      this.tryPullFromList(station);
     } else if (station.belt) {
       this.planBelt(station);
     } else if (station.pockets) {
@@ -1066,8 +1240,11 @@ export class SimEngine {
     }
   }
 
-  private accept(station: StationRuntime, entity: EntityRuntime): void {
+  private accept(station: StationRuntime, incoming: EntityRuntime): void {
     const { spec } = station;
+    const entity = spec.triggers?.onEntry
+      ? (this.runScript(station, spec.triggers.onEntry, incoming).entity ?? incoming)
+      : incoming;
     if (spec.kind === 'sink') {
       const leadTime = this.simTime - entity.createdAt;
       this.activeEntities.delete(entity.entityId);
@@ -1151,16 +1328,31 @@ export class SimEngine {
     }
   }
 
+  private sampleProcessorDuration(station: StationRuntime, entity?: EntityRuntime): number {
+    const { spec } = station;
+    if (spec.kind !== 'processor') return 0;
+    if (spec.processTimeExpr) {
+      const val = Number(this.runScript(station, spec.processTimeExpr, entity).result?.value);
+      if (Number.isFinite(val) && val >= 0) return val;
+    }
+    return this.sampleDuration(station, spec.processTime);
+  }
+
   private process(station: StationRuntime): void {
     const { spec } = station;
     if (spec.kind !== 'processor') return;
-    const delay = this.sampleDuration(station, spec.processTime);
+    const delay = this.sampleProcessorDuration(station, station.active);
     this.startWork(station, 'processing', delay, () => {
-      station.blockedOutbound = station.active;
-      this.recordTrace('process-complete', spec.id, `Finished #${station.active?.entityId ?? '?'}`);
+      let active = station.active;
+      if (spec.triggers?.onProcessFinish && active) {
+        active = this.runScript(station, spec.triggers.onProcessFinish, active).entity ?? active;
+        station.active = active;
+      }
+      station.blockedOutbound = active;
+      this.recordTrace('process-complete', spec.id, `Finished #${active?.entityId ?? '?'}`);
       this.transfers.add(station);
       const requirement = spec.requiredResource;
-      if (requirement) this.pools.get(requirement.poolId)!.release(station.active!.entityId, requirement.quantity);
+      if (requirement) this.pools.get(requirement.poolId)!.release(active!.entityId, requirement.quantity);
     });
   }
 
@@ -1213,17 +1405,20 @@ export class SimEngine {
           ? this.sampleDuration(station, spec.setupTime)
           : 0;
       station.lastEntityType = positioned.entityType;
-      const procDelay = this.sampleDuration(station, spec.processTime);
+      const procDelay = this.sampleProcessorDuration(station, positioned);
       if (setupDelay > 0) {
         this.recordTrace('setup', spec.id, `Server ${slotIdx + 1} changeover to ${positioned.entityType}`);
       }
       this.schedule(station, 'process-complete', setupDelay + procDelay, () => {
         this.flushMultiBusy(station);
         station.multiSlots!.delete(slotIdx);
-        station.multiCompleted!.push(positioned);
+        const finished = spec.triggers?.onProcessFinish
+          ? (this.runScript(station, spec.triggers.onProcessFinish, positioned).entity ?? positioned)
+          : positioned;
+        station.multiCompleted!.push(finished);
         const requirement = spec.requiredResource;
-        if (requirement) this.pools.get(requirement.poolId)!.release(positioned.entityId, requirement.quantity);
-        this.recordTrace('process-complete', spec.id, `Server ${slotIdx + 1} finished #${positioned.entityId}`);
+        if (requirement) this.pools.get(requirement.poolId)!.release(finished.entityId, requirement.quantity);
+        this.recordTrace('process-complete', spec.id, `Server ${slotIdx + 1} finished #${finished.entityId}`);
         this.syncMultiProcessorState(station);
         this.transfers.add(station);
         this.wakeUpstream(station);
@@ -1323,7 +1518,11 @@ export class SimEngine {
         if (operation === 'Split') {
           for (let i = 1; i < count; i++) {
             this.countOperation(this.simTime, 'split', spec.id);
-            station.buffer.push(this.atStation({...entity, entityId: this.nextEntityId++}, station));
+            station.buffer.push(this.atStation({
+              ...entity,
+              entityId: this.nextEntityId++,
+              labels: { ...entity.labels },
+            }, station));
           }
           this.stats.updateWip(spec.id, count - 1);
           this.updateSystemWip(count - 1);
@@ -1335,16 +1534,85 @@ export class SimEngine {
       this.schedule(station, 'process-complete', this.sampleDuration(station, spec.processTime), finish);
       return;
     }
+    if (operation === 'AssignLabels') {
+      let current = entity;
+      for (const assign of spec.labelAssignments ?? []) {
+        const res = this.runScript(station, assign.expr, current);
+        current = res.entity ?? current;
+        const val = res.result?.value;
+        if (val !== undefined && val !== null) {
+          if (assign.key === 'type') {
+            current = { ...current, entityType: String(val) };
+            this.activeEntities.set(current.entityId, current);
+          } else {
+            current.labels[assign.key] = val;
+          }
+        }
+      }
+      this.output(station, current);
+      return;
+    }
+    if (operation === 'CustomCode') {
+      const updated = this.runScript(station, spec.code, entity).entity ?? entity;
+      this.output(station, updated);
+      return;
+    }
+    if (operation === 'Delay') {
+      station.active = undefined;
+      station.delayCount = (station.delayCount ?? 0) + 1;
+      let delaySec = spec.delay ? this.sampleDuration(station, spec.delay) : 1;
+      if (spec.delayExpr) {
+        const exprVal = Number(this.runScript(station, spec.delayExpr, entity).result?.value);
+        if (Number.isFinite(exprVal) && exprVal >= 0) delaySec = exprVal;
+      }
+      this.schedule(station, 'delay-complete', delaySec, () => {
+        station.delayCount = Math.max(0, (station.delayCount ?? 0) - 1);
+        station.multiCompleted!.push(entity);
+        this.setState(station, station.delayCount > 0 ? 'processing' : 'blocked');
+        this.transfers.add(station);
+      });
+      return;
+    }
+    if (operation === 'PushToList') {
+      const listName = spec.listName ?? 'DefaultList';
+      const list = this.sharedLists.get(listName) ?? { items: [], pullers: new Set() };
+      this.sharedLists.set(listName, list);
+      list.items.push(entity);
+      station.active = undefined;
+      this.stats.updateWip(spec.id, -1);
+      this.stats.recordStationDeparture(spec.id);
+      this.setState(station, 'idle');
+      this.recordTrace('list-push', spec.id, `Pushed #${entity.entityId} to ${listName}`);
+      this.wakeUpstream(station);
+      for (const puller of list.pullers) {
+        this.tryPullFromList(puller);
+      }
+      return;
+    }
     if (operation === 'Decide') {
-      const branches = spec.branches?.length ? spec.branches.map(b => {
-        const outlet = station.outlets.find(o => o.id === b.edgeId);
-        if (!outlet) throw new Error('Invalid outgoing branch on ' + spec.id);
-        return {...outlet, weight:b.weight};
-      }) : station.outlets;
-      const total = branches.reduce((sum,b) => sum + b.weight, 0);
-      if (!(total > 0)) throw new Error('Decide requires a positive outgoing weight at ' + spec.id);
-      let choice = station.rng!.nextFloat() * total;
-      station.next = branches.find(b => (choice -= b.weight) < 0)!.target;
+      const mode = spec.decideMode ?? 'weighted';
+      if (mode === 'condition' && spec.conditionExpr) {
+        const res = this.runScript(station, spec.conditionExpr, entity);
+        const chosen = res.result?.value ? station.outlets[0] : (station.outlets[1] ?? station.outlets[0]);
+        station.next = chosen?.target;
+      } else if (mode === 'byLabel') {
+        const key = spec.labelName ?? 'type';
+        const val = key === 'type' ? entity.entityType : entity.labels[key];
+        const match = station.outlets.find(
+          (o) => o.matchValue !== undefined && (o.matchValue === val || String(o.matchValue) === String(val)),
+        );
+        station.next = (match ?? station.outlets[0])?.target;
+      } else {
+        const branches = spec.branches?.length ? spec.branches.map(b => {
+          const outlet = station.outlets.find(o => o.id === b.edgeId);
+          if (!outlet) throw new Error('Invalid outgoing branch on ' + spec.id);
+          return {...outlet, weight:b.weight};
+        }) : station.outlets;
+        const total = branches.reduce((sum,b) => sum + b.weight, 0);
+        if (!(total > 0)) throw new Error('Decide requires a positive outgoing weight at ' + spec.id);
+        let choice = station.rng!.nextFloat() * total;
+        station.next = branches.find(b => (choice -= b.weight) < 0)!.target;
+      }
     } else if (operation === 'AcquireResource' || operation === 'ReleaseResource') {
       const pool = this.pools.get(spec.poolId ?? '');
       if (!pool) throw new Error('Missing resource pool for ' + spec.id);

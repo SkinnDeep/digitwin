@@ -1,5 +1,6 @@
 import { validateDistribution, type DistributionSpec } from './distributions.js';
 import type { SimModelDocument } from './schema.js';
+import { validateFlexScript } from './scriptEngine.js';
 
 type Check = (value: unknown) => boolean;
 type Fields = Record<string, Check>;
@@ -16,6 +17,9 @@ const integer = (value: unknown): value is number => finite(value) && Number.isS
 const count: Check = (value) => integer(value) && value >= 0;
 const positiveCount: Check = (value) => integer(value) && value > 0;
 const boolean: Check = (value) => typeof value === 'boolean';
+const labelValue: Check = (value) =>
+  typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean';
+const flexScript: Check = (value) => string(value) && validateFlexScript(value).ok;
 const optional = (check: Check): Check => (value) => value === undefined || check(value);
 const oneOf = (...options: string[]): Check => (value) => string(value) && options.includes(value);
 const listOf = (check: Check): Check => (value) => Array.isArray(value) && value.every(check);
@@ -57,6 +61,7 @@ const nodeFields = new Map<string, Fields>([
   }],
   ['processor', {
     processTime: distribution,
+    processTimeExpr: optional(flexScript),
     setupTime: optional(distribution),
     changeoverOnly: optional(boolean),
     servers: optional(positiveCount),
@@ -73,10 +78,34 @@ const nodeFields = new Map<string, Fields>([
   ['rack', { bays: positiveCount, levels: positiveCount, slotsPerBay: positiveCount, dwellTime: optional(distribution) }],
   ['sink', {}],
   ['logic', {
-    logicType: oneOf('Batch', 'Split', 'AcquireResource', 'ReleaseResource', 'Decide'),
+    logicType: oneOf(
+      'Batch',
+      'Split',
+      'AcquireResource',
+      'ReleaseResource',
+      'Decide',
+      'AssignLabels',
+      'Delay',
+      'CustomCode',
+      'PushToList',
+      'PullFromList',
+    ),
     poolId: optional(identifier),
     quantity: optional(positiveCount),
-    branches: optional(listOf(shape({ edgeId: identifier, weight: nonnegative }))),
+    decideMode: optional(oneOf('weighted', 'condition', 'byLabel')),
+    conditionExpr: optional(flexScript),
+    labelName: optional(identifier),
+    labelAssignments: optional(listOf(shape({ key: identifier, expr: flexScript }))),
+    delay: optional(distribution),
+    delayExpr: optional(flexScript),
+    code: optional(flexScript),
+    listName: optional(identifier),
+    pullQuery: optional(flexScript),
+    branches: optional(listOf(shape({
+      edgeId: identifier,
+      weight: nonnegative,
+      matchValue: optional(labelValue),
+    }))),
   }],
 ]);
 const edgeFields = {
@@ -191,6 +220,12 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
       routing: optional(oneOf('firstAvailable', 'roundRobin', 'shortestQueue')),
       costPerHour: optional(nonnegative),
       powerKw: optional(nonnegative),
+      triggers: optional(shape({
+        onCreation: optional(flexScript),
+        onEntry: optional(flexScript),
+        onExit: optional(flexScript),
+        onProcessFinish: optional(flexScript),
+      })),
       assetRef: optional(assetRef),
     });
     const fields = string(value.kind) ? nodeFields.get(value.kind) : undefined;
@@ -198,7 +233,12 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
     else errors.push(`Invalid ${path}.kind`);
     if (identifier(value.id)) {
       nodeIds.add(value.id);
-      if (value.kind === 'logic' || value.kind === 'queue') graph.set(value.id, []);
+      const isTimedLogic =
+        value.kind === 'logic' &&
+        (value.logicType === 'Delay' || value.logicType === 'PushToList' || value.logicType === 'PullFromList');
+      if (value.kind === 'queue' || (value.kind === 'logic' && !isTimedLogic)) {
+        graph.set(value.id, []);
+      }
     }
   }
 
@@ -294,6 +334,33 @@ export function validateModel(doc: unknown): { ok: true; value: SimModelDocument
         energyCostPerKwh: optional(nonnegative),
         skuRevenue: optional((value) => isObject(value) && Object.values(value).every(nonnegative)),
       });
+    }
+  }
+
+  if (model.tables !== undefined) {
+    if (!Array.isArray(model.tables)) {
+      errors.push('Expected tables array');
+    } else {
+      for (let i = 0; i < model.tables.length; i++) {
+        const tbl: unknown = model.tables[i];
+        const path = `tables[${i}]`;
+        if (!isObject(tbl)) {
+          errors.push(`Expected ${path} object`);
+          continue;
+        }
+        checkFields(tbl, path, {
+          id: identifier,
+          name: identifier,
+          columns: listOf(identifier),
+          rows: listOf(listOf(labelValue)),
+        });
+      }
+    }
+  }
+
+  if (model.parameters !== undefined) {
+    if (!isObject(model.parameters) || !Object.values(model.parameters).every(labelValue)) {
+      errors.push('Invalid parameters map');
     }
   }
 

@@ -27,6 +27,28 @@ export interface ShiftWindow {
 
 export type RoutingPolicy = 'firstAvailable' | 'roundRobin' | 'shortestQueue';
 
+export type LabelValue = string | number | boolean;
+
+export interface GlobalTable {
+  id: string;
+  name: string;
+  columns: string[];
+  rows: Array<Array<LabelValue>>;
+}
+
+export interface NodeTriggers {
+  onCreation?: string;
+  onEntry?: string;
+  onExit?: string;
+  onProcessFinish?: string;
+}
+
+export interface ScriptLogEntry {
+  time: number;
+  nodeId: string;
+  message: string;
+}
+
 export interface SimNodeBase {
   id: string;
   name: string;
@@ -35,6 +57,7 @@ export interface SimNodeBase {
   routing?: RoutingPolicy;
   costPerHour?: number;
   powerKw?: number;
+  triggers?: NodeTriggers;
   assetRef?: { kind: 'procedural' | 'glb' | 'step'; uri?: string; params?: Record<string, number> };
 }
 
@@ -74,6 +97,7 @@ export type SimNode =
   | (SimNodeBase & {
       kind: 'processor';
       processTime: DistributionSpec;
+      processTimeExpr?: string;
       setupTime?: DistributionSpec;
       changeoverOnly?: boolean;
       servers?: number;
@@ -89,10 +113,29 @@ export type SimNode =
   | (SimNodeBase & { kind: 'sink' })
   | (SimNodeBase & {
       kind: 'logic';
-      logicType: 'Batch' | 'Split' | 'AcquireResource' | 'ReleaseResource' | 'Decide';
+      logicType:
+        | 'Batch'
+        | 'Split'
+        | 'AcquireResource'
+        | 'ReleaseResource'
+        | 'Decide'
+        | 'AssignLabels'
+        | 'Delay'
+        | 'CustomCode'
+        | 'PushToList'
+        | 'PullFromList';
       poolId?: string;
       quantity?: number;
-      branches?: Array<{ edgeId: string; weight: number }>;
+      decideMode?: 'weighted' | 'condition' | 'byLabel';
+      conditionExpr?: string;
+      labelName?: string;
+      labelAssignments?: Array<{ key: string; expr: string }>;
+      delay?: DistributionSpec;
+      delayExpr?: string;
+      code?: string;
+      listName?: string;
+      pullQuery?: string;
+      branches?: Array<{ edgeId: string; weight: number; matchValue?: LabelValue }>;
     });
 
 export interface SimEdge {
@@ -172,6 +215,8 @@ export interface SimModelDocument {
   experiments: ExperimentConfig[];
   navigation?: NavigationConfig;
   economics?: EconomicsConfig;
+  tables?: GlobalTable[];
+  parameters?: Record<string, LabelValue>;
 }
 
 export const POSE_STRIDE = 8; // [entityId, x, y, z, rx, ry, rz, stateCode]
@@ -226,4 +271,7 @@ export interface KpiSnapshot {
   resources?: Record<string, ResourcePoolKpi>;
   skuStats?: Record<string, SkuKpi>;
   financials?: FinancialKpi;
+  parameters?: Record<string, LabelValue>;
+  lists?: Record<string, number>;
+  scriptLogs?: ScriptLogEntry[];
 }

@@ -6,6 +6,7 @@ export * from './pathfinder.js';
 export * from './reliability.js';
 export * from './rng.js';
 export * from './schema.js';
+export * from './scriptEngine.js';
 export * from './stats.js';
 export { PoseBufferWriter } from './telemetry.js';
 export * from './validator.js';
