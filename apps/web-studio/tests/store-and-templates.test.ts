@@ -5,7 +5,7 @@ import { MODEL_TEMPLATES } from '../src/templates/modelLibrary.js';
 
 describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
   it('validates all templates and produces non-zero throughput over an 8h shift', () => {
-    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(6);
+    expect(MODEL_TEMPLATES.length).toBeGreaterThanOrEqual(7);
     for (const template of MODEL_TEMPLATES) {
       const doc = template.create();
       const validation = validateModel(doc);
@@ -23,6 +23,11 @@ describe('MODEL_TEMPLATES & studioStore undo/redo/KPI history', () => {
         expect(kpi.financials!.totalRevenue).toBeGreaterThan(0);
         expect(kpi.skuStats?.['SKU-EXPRESS']?.count ?? 0).toBeGreaterThan(0);
         expect(kpi.resources?.['agv-sort-fleet']?.distanceMeters ?? 0).toBeGreaterThan(0);
+      }
+      if (template.id === 'smart-qa-kanban') {
+        expect(Number(kpi.parameters?.TotalReworked ?? 0)).toBeGreaterThan(0);
+        expect(Number(kpi.parameters?.InspectedCount ?? 0)).toBeGreaterThan(0);
+        expect((kpi.scriptLogs?.length ?? 0)).toBeGreaterThan(0);
       }
     }
   });

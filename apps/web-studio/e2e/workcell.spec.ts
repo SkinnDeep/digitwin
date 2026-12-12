@@ -126,3 +126,40 @@ test('Cross-Dock A* Sortation Hub runs 8h shift with heatmap, financials, SKU br
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('FlexScript QA & Kanban Pull Line runs scripted table lookups, conditional rework, and 2D Process Flow cleanly', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('./');
+  await page.getByLabel('Template Model').selectOption('smart-qa-kanban');
+  await expect(page.locator('.dt-subtitle')).toHaveText('FlexScript QA & Kanban Pull Line');
+
+  await page.getByRole('tab', { name: '2D Process Flow' }).click();
+  const flowRegion = page.getByRole('region', { name: 'Process flow editor' });
+  await expect(flowRegion).toBeVisible();
+  await expect(flowRegion.getByText('Stamp Order Labels')).toBeVisible();
+  await expect(flowRegion.getByText('Rework Script')).toBeVisible();
+  await expect(flowRegion.getByText('True', { exact: true })).toBeVisible();
+  await expect(flowRegion.getByText('False', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /run 8h shift/i }).click();
+  await expect(page.getByTestId('kpi-throughput')).not.toHaveText('0', { timeout: 5000 });
+
+  await page.getByRole('tab', { name: 'Scripts & Tables' }).click();
+  await expect(page.getByText('SkuSpecTable')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Parameters' }).click();
+  await expect(page.getByTestId('live-param-TotalReworked')).not.toHaveText('0');
+  await expect(page.getByTestId('live-param-InspectedCount')).not.toHaveText('0');
+
+  await page.getByRole('tab', { name: 'Script Console' }).click();
+  await expect(page.getByText(/Reworking #/).first()).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
